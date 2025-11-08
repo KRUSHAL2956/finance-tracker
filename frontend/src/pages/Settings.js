@@ -5,8 +5,8 @@ import { useTransactions } from '../context/TransactionContext';
 import { useToast } from '../context/ToastContext';
 
 function Settings() {
-  const { user, updateProfile, loading: authLoading } = useAuth();
-  const { transactions } = useTransactions();
+  const { user, updateProfile, logout, loading: authLoading } = useAuth();
+  const { transactions, addTransaction } = useTransactions();
   const toast = useToast();
   const { 
     preferences, 
@@ -300,15 +300,86 @@ function Settings() {
     const reader = new FileReader();
     reader.onload = async (e) => {
       try {
-        const data = JSON.parse(e.target.result);
+        const fileContent = e.target.result;
+        const fileName = pendingImportFile.name.toLowerCase();
         
-        if (data.profile) await updateProfile(data.profile);
-        if (data.preferences) await updatePreferences(data.preferences);
-        if (data.categories) await updateCategories(data.categories);
-        
-        toast.success('Data imported successfully!');
+        if (fileName.endsWith('.json')) {
+          // Handle JSON import
+          const data = JSON.parse(fileContent);
+          
+          if (data.profile) await updateProfile(data.profile);
+          if (data.preferences) await updatePreferences(data.preferences);
+          if (data.categories) await updateCategories(data.categories);
+          
+          toast.success('JSON data imported successfully!');
+        } else if (fileName.endsWith('.csv')) {
+          // Handle CSV import
+          const lines = fileContent.split('\n');
+          const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+          
+          // Validate CSV format
+          const requiredHeaders = ['date', 'description', 'amount', 'category'];
+          const hasValidHeaders = requiredHeaders.some(header => 
+            headers.includes(header) || headers.includes(header.replace(/['"]/g, ''))
+          );
+          
+          if (!hasValidHeaders) {
+            toast.error('Invalid CSV format. Required columns: Date, Description, Amount, Category');
+            return;
+          }
+          
+          // Parse CSV transactions
+          const transactions = [];
+          for (let i = 1; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (!line) continue;
+            
+            const values = line.split(',').map(v => v.replace(/['"]/g, '').trim());
+            
+            if (values.length >= 4) {
+              const dateIndex = headers.findIndex(h => h.includes('date'));
+              const descIndex = headers.findIndex(h => h.includes('description'));
+              const amountIndex = headers.findIndex(h => h.includes('amount'));
+              const categoryIndex = headers.findIndex(h => h.includes('category'));
+              
+              if (dateIndex >= 0 && descIndex >= 0 && amountIndex >= 0 && categoryIndex >= 0) {
+                const amount = parseFloat(values[amountIndex]);
+                if (!isNaN(amount)) {
+                  transactions.push({
+                    date: values[dateIndex],
+                    description: values[descIndex] || 'Imported transaction',
+                    amount: amount,
+                    category: values[categoryIndex] || 'Other',
+                    type: amount < 0 ? 'expense' : 'income'
+                  });
+                }
+              }
+            }
+          }
+          
+          if (transactions.length === 0) {
+            toast.error('No valid transactions found in CSV file');
+            return;
+          }
+          
+          // Import transactions using the transaction context
+          let importCount = 0;
+          for (const transaction of transactions) {
+            try {
+              const result = await addTransaction(transaction);
+              if (result.success) importCount++;
+            } catch (error) {
+              console.error('Failed to import transaction:', error);
+            }
+          }
+          
+          toast.success(`CSV data imported successfully! ${importCount} transactions added.`);
+        } else {
+          toast.error('Unsupported file format. Please select a JSON or CSV file.');
+        }
       } catch (error) {
-        toast.error('Invalid file format. Please select a valid JSON export file.');
+        console.error('Import error:', error);
+        toast.error('Failed to import data. Please check the file format.');
       }
     };
     reader.readAsText(pendingImportFile);
@@ -665,8 +736,16 @@ function Settings() {
                               key={category}
                               onClick={() => addIncomeCategory(category)}
                               style={{ padding: '0.5rem', border: '1px solid var(--success-green)', background: 'var(--bg-primary)', borderRadius: '4px', fontSize: '0.75rem', cursor: 'pointer', color: 'var(--success-green)', transition: 'all 0.2s' }}
-                              onMouseEnter={(e) => { e.target.style.background = 'var(--success-green)'; e.target.style.color = 'white'; }}
-                              onMouseLeave={(e) => { e.target.style.background = 'var(--bg-primary)'; e.target.style.color = 'var(--success-green)'; }}
+                              onMouseEnter={(e) => { 
+                                e.target.style.background = '#f5f5f5'; 
+                                e.target.style.color = '#333333'; 
+                                e.target.style.borderColor = '#d4d4d4';
+                              }}
+                              onMouseLeave={(e) => { 
+                                e.target.style.background = 'var(--bg-primary)'; 
+                                e.target.style.color = 'var(--success-green)'; 
+                                e.target.style.borderColor = 'var(--success-green)';
+                              }}
                             >
                               {category}
                             </button>
@@ -677,7 +756,7 @@ function Settings() {
                       <button
                         onClick={() => addIncomeCategory(newIncomeCategory)}
                         disabled={!newIncomeCategory}
-                        style={{ padding: '0.5rem 1rem', background: newIncomeCategory ? 'var(--success-green)' : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '4px', cursor: newIncomeCategory ? 'pointer' : 'not-allowed', fontSize: '0.75rem', fontWeight: '500' }}
+                        style={{ padding: '0.5rem 1rem', background: newIncomeCategory ? '#22c55e' : '#d4d4d4', color: newIncomeCategory ? '#ffffff' : '#333333', border: 'none', borderRadius: '4px', cursor: newIncomeCategory ? 'pointer' : 'not-allowed', fontSize: '0.75rem', fontWeight: '500' }}
                       >
                         Add Custom Category
                       </button>
@@ -716,8 +795,16 @@ function Settings() {
                               key={category}
                               onClick={() => addExpenseCategory(category)}
                               style={{ padding: '0.5rem', border: '1px solid var(--danger-red)', background: 'var(--bg-primary)', borderRadius: '4px', fontSize: '0.75rem', cursor: 'pointer', color: 'var(--danger-red)', transition: 'all 0.2s' }}
-                              onMouseEnter={(e) => { e.target.style.background = 'var(--danger-red)'; e.target.style.color = 'white'; }}
-                              onMouseLeave={(e) => { e.target.style.background = 'var(--bg-primary)'; e.target.style.color = 'var(--danger-red)'; }}
+                              onMouseEnter={(e) => { 
+                                e.target.style.background = '#f5f5f5'; 
+                                e.target.style.color = '#333333'; 
+                                e.target.style.borderColor = '#d4d4d4';
+                              }}
+                              onMouseLeave={(e) => { 
+                                e.target.style.background = 'var(--bg-primary)'; 
+                                e.target.style.color = 'var(--danger-red)'; 
+                                e.target.style.borderColor = 'var(--danger-red)';
+                              }}
                             >
                               {category}
                             </button>
@@ -728,7 +815,7 @@ function Settings() {
                       <button
                         onClick={() => addExpenseCategory(newExpenseCategory)}
                         disabled={!newExpenseCategory}
-                        style={{ padding: '0.5rem 1rem', background: newExpenseCategory ? 'var(--danger-red)' : 'var(--gray-300)', color: 'white', border: 'none', borderRadius: '4px', cursor: newExpenseCategory ? 'pointer' : 'not-allowed', fontSize: '0.75rem', fontWeight: '500' }}
+                        style={{ padding: '0.5rem 1rem', background: newExpenseCategory ? '#ef4444' : '#d4d4d4', color: newExpenseCategory ? '#ffffff' : '#333333', border: 'none', borderRadius: '4px', cursor: newExpenseCategory ? 'pointer' : 'not-allowed', fontSize: '0.75rem', fontWeight: '500' }}
                       >
                         Add Custom Category
                       </button>
@@ -819,7 +906,7 @@ function Settings() {
                     </button>
                     <label className="btn btn-secondary data-management-btn" style={{ justifyContent: 'center', cursor: 'pointer', border: '1px solid #d1d5db' }}>
                       Import Data
-                      <input type="file" accept=".json" onChange={handleImportFile} style={{ display: 'none' }} />
+                      <input type="file" accept=".json,.csv" onChange={handleImportFile} style={{ display: 'none' }} />
                     </label>
                   </div>
                 </div>
@@ -972,12 +1059,11 @@ function Settings() {
                       Import Data
                     </h3>
                     <p style={{ marginBottom: '1.5rem', color: 'var(--gray-500)' }}>
-                      This will replace your current settings with data from the selected file:
+                      Import data from JSON or CSV files:
                     </p>
                     <ul style={{ marginBottom: '1.5rem', color: 'var(--gray-500)', paddingLeft: '1.5rem' }}>
-                      <li>Profile information</li>
-                      <li>Preferences and settings</li>
-                      <li>Custom categories</li>
+                      <li><strong>JSON:</strong> Profile, preferences, and categories</li>
+                      <li><strong>CSV:</strong> Transaction data (Date, Description, Amount, Category)</li>
                     </ul>
                     <p style={{ marginBottom: '1.5rem', color: '#dc2626', fontSize: '0.875rem', fontWeight: '500' }}>
                       <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -1110,12 +1196,21 @@ function Settings() {
                         onClick={async () => {
                           if (deleteConfirmText === 'DELETE' && deletePassword) {
                             try {
-                              await deleteAccount(deletePassword);
-                              setShowDeleteConfirm(false);
-                              setDeleteConfirmText('');
-                              setDeletePassword('');
+                              const result = await deleteAccount(deletePassword);
+                              if (result.success) {
+                                toast.success('Account deleted successfully');
+                                setShowDeleteConfirm(false);
+                                setDeleteConfirmText('');
+                                setDeletePassword('');
+                                // Log out the user and redirect to login
+                                logout();
+                                window.location.href = '/login';
+                              } else {
+                                toast.error(result.error || 'Failed to delete account');
+                              }
                             } catch (error) {
                               console.error('Delete account failed:', error);
+                              toast.error('Failed to delete account');
                             }
                           }
                         }}
@@ -1225,12 +1320,20 @@ function Settings() {
                         onClick={async () => {
                           if (clearDataConfirmText === 'CLEAR' && clearDataPassword) {
                             try {
-                              await clearData(clearDataPassword);
-                              setShowClearDataConfirm(false);
-                              setClearDataConfirmText('');
-                              setClearDataPassword('');
+                              const result = await clearData(clearDataPassword);
+                              if (result.success) {
+                                toast.success('All data cleared successfully');
+                                setShowClearDataConfirm(false);
+                                setClearDataConfirmText('');
+                                setClearDataPassword('');
+                                // Optionally refresh the page to show cleared data
+                                window.location.reload();
+                              } else {
+                                toast.error(result.error || 'Failed to clear data');
+                              }
                             } catch (error) {
                               console.error('Clear data failed:', error);
+                              toast.error('Failed to clear data');
                             }
                           }
                         }}

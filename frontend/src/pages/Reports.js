@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { useTransactions } from '../context/TransactionContext';
 import { useSettings } from '../context/SettingsContext';
 import { PieChart, BarChart } from '../components/Charts';
-import ScrollableChart from '../components/ScrollableChart';
 import { FinancialHealthScore, CashFlowForecast } from '../components/AnalyticsCharts';
 import { exportToCSV, exportToExcel } from '../utils/exportUtils';
 import { filterTransactionsByPeriod } from '../utils/dateFilters';

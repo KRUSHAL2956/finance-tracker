@@ -1,14 +1,14 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useTransactions } from '../context/TransactionContext';
 import { useSettings } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../services/api';
+// import { api } from '../services/api';
 
 function AIAssistant() {
   const { transactions, getStats } = useTransactions();
   const { formatCurrency } = useSettings();
   const { token } = useAuth();
-  const [activeTab, setActiveTab] = useState('overview');
+  // const [activeTab, setActiveTab] = useState('overview');
   const [messages, setMessages] = useState([
     {
       id: 1,
@@ -117,6 +117,7 @@ Keep responses under 30 words when possible.`;
       
       // Increment API call counter for successful calls
       setApiCallCount(prev => prev + 1);
+      console.log(apiCallCount);
       
       const aiMessage = groqResponse.choices?.[0]?.message?.content || 
         "I apologize, but I'm having trouble processing your request right now. Please try asking about your spending patterns, budget planning, or savings strategies.";
@@ -149,7 +150,7 @@ Keep responses under 30 words when possible.`;
   };
 
   // Function to generate AI insights using real transaction data
-  const generateAIInsights = async () => {
+  const generateAIInsights = useCallback(async () => {
     setIsLoadingInsights(true);
     try {
       const GROQ_API_KEY = process.env.REACT_APP_GROQ_API_KEY;
@@ -169,12 +170,12 @@ Keep responses under 30 words when possible.`;
         .map(([category, amount]) => `${category}: ₹${amount.toLocaleString()}`);
 
       // Recent transactions for pattern analysis
-      const recentTransactions = transactions
-        .filter(t => new Date(t.date) > new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))
-        .slice(0, 10);
+      // const recentTransactions = transactions
+      //   .filter(t => new Date(t.date) > new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))
+      //   .slice(0, 10);
 
-      const avgDailySpending = stats.monthlyExpenses / 30;
-      const expenseRatio = (stats.monthlyExpenses / stats.monthlyIncome * 100).toFixed(1);
+      // const avgDailySpending = stats.monthlyExpenses / 30;
+      // const expenseRatio = (stats.monthlyExpenses / stats.monthlyIncome * 100).toFixed(1);
 
       const insightPrompt = `Provide exactly 3 brief financial insights (maximum 15 words each):
 
@@ -247,7 +248,7 @@ Requirements:
     } finally {
       setIsLoadingInsights(false);
     }
-  };
+  }, [transactions, stats.monthlyIncome, stats.monthlyExpenses, savingsRate]);
 
   // Auto-generate insights every 24 hours
   useEffect(() => {
@@ -260,7 +261,7 @@ Requirements:
         generateAIInsights();
       }
     }
-  }, [transactions.length, token, lastUpdateTime]);
+  }, [transactions.length, token, lastUpdateTime, generateAIInsights]);
 
   // Set up 24-hour timer for automatic updates
   useEffect(() => {
@@ -276,7 +277,7 @@ Requirements:
         return () => clearTimeout(timer);
       }
     }
-  }, [lastUpdateTime]);
+  }, [lastUpdateTime, generateAIInsights]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -531,10 +532,10 @@ Requirements:
 
             </div>
 
-            {/* Smart Suggestions Card */}
+            {/* Quick Analysis Card */}
             <div className="card">
               <h3 style={{ fontSize: '1rem', fontWeight: '600', marginBottom: '1rem' }}>
-                Smart Suggestions
+                Quick Analysis
               </h3>
               
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -549,7 +550,7 @@ Requirements:
                     width: '100%'
                   }}
                 >
-                  📊 Analyze spending categories
+                  Analyze spending categories
                 </button>
                 
                 <button 
@@ -563,7 +564,7 @@ Requirements:
                     width: '100%'
                   }}
                 >
-                  💚 Check financial health
+                  Check financial health
                 </button>
                 
                 <button 
@@ -577,7 +578,7 @@ Requirements:
                     width: '100%'
                   }}
                 >
-                  🎯 Investment suggestions
+                  Investment suggestions
                 </button>
                 
                 <button 
@@ -591,7 +592,7 @@ Requirements:
                     width: '100%'
                   }}
                 >
-                  ✂️ Cut expenses tips
+                  Expense reduction tips
                 </button>
               </div>
             </div>

@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import '../styles/Login.css';
 
 function Login({ onLogin }) {
   const { login, register } = useAuth();
+  const toast = useToast();
   const [isSignUp, setIsSignUp] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
@@ -25,8 +27,8 @@ function Login({ onLogin }) {
     }
     
     if (!formData.email) {
-      newErrors.email = isSignUp ? 'Email is required' : 'Email or username is required';
-    } else if (isSignUp && !/\S+@\S+\.\S+/.test(formData.email)) {
+      newErrors.email = 'Email is required';
+    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
       newErrors.email = 'Please enter a valid email address';
     }
     
@@ -62,6 +64,7 @@ function Login({ onLogin }) {
       }
       
       if (result.success) {
+        toast.success(`${isSignUp ? 'Account created successfully!' : 'Welcome back!'}`);
         onLogin();
       } else {
         setErrors({ general: result.error || `${isSignUp ? 'Registration' : 'Login'} failed. Please try again.` });
@@ -135,41 +138,21 @@ function Login({ onLogin }) {
             </div>
           )}
 
-          {!isSignUp && (
-            <div className="form-group">
-              <label className="form-label">Email or Username</label>
-              <div className="input-wrapper">
-                <input
-                  type="text"
-                  name="email"
-                  className={`form-input ${errors.email ? 'error' : ''}`}
-                  placeholder="Enter your email or username"
-                  value={formData.email}
-                  onChange={handleChange}
-                  disabled={isLoading}
-                />
-              </div>
-              {errors.email && <span className="error-message">{errors.email}</span>}
+          <div className="form-group">
+            <label className="form-label">Email Address</label>
+            <div className="input-wrapper">
+              <input
+                type="email"
+                name="email"
+                className={`form-input ${errors.email ? 'error' : ''}`}
+                placeholder="Enter your email address"
+                value={formData.email}
+                onChange={handleChange}
+                disabled={isLoading}
+              />
             </div>
-          )}
-
-          {isSignUp && (
-            <div className="form-group">
-              <label className="form-label">Email Address</label>
-              <div className="input-wrapper">
-                <input
-                  type="email"
-                  name="email"
-                  className={`form-input ${errors.email ? 'error' : ''}`}
-                  placeholder="Enter your email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  disabled={isLoading}
-                />
-              </div>
-              {errors.email && <span className="error-message">{errors.email}</span>}
-            </div>
-          )}
+            {errors.email && <span className="error-message">{errors.email}</span>}
+          </div>
 
           <div className="form-group">
             <label className="form-label">Password</label>

@@ -1,7 +1,8 @@
 # Finance Tracker
 
-Krushal Hirpara
+**Krushal Hirpara**
 
+🌐 **Live Demo**: [https://krushal-finance-tracker.vercel.app](https://krushal-finance-tracker.vercel.app)
 
 A comprehensive personal finance management application built with modern web technologies. This project helps users track their income and expenses, set financial goals, and get insights into their spending patterns through an AI-powered assistant.
 

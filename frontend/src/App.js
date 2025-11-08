@@ -81,7 +81,12 @@ function AppContent({ theme, onToggleTheme }) {
   }
 
   if (showLogin) {
-    return <Login onLogin={() => setShowLogin(false)} />;
+    return (
+      <>
+        <Login onLogin={() => setShowLogin(false)} />
+        <ToastContainer />
+      </>
+    );
   }
 
   return (

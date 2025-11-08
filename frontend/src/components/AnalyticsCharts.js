@@ -209,7 +209,7 @@ export const CashFlowForecast = ({ data, forecast, height = 300, formatCurrency 
 
   const width = Math.max(600, data.length * 60 + (forecast?.length || 0) * 60);
   const padding = { left: 80, right: 40, top: 40, bottom: 80 };
-  const plotWidth = width - padding.left - padding.right;
+  // const plotWidth = width - padding.left - padding.right;
   const plotHeight = height - padding.top - padding.bottom;
 
   const allData = [...data, ...(forecast || [])];
@@ -218,7 +218,7 @@ export const CashFlowForecast = ({ data, forecast, height = 300, formatCurrency 
   const minValue = Math.min(...values, 0);
   const range = maxValue - minValue || 1;
 
-  const getX = (index) => padding.left + (index * plotWidth) / Math.max(1, allData.length - 1);
+  // const getX = (index) => padding.left + (index * plotWidth) / Math.max(1, allData.length - 1);
   const getY = (value) => padding.top + plotHeight - ((value - minValue) / range) * plotHeight;
 
   return (

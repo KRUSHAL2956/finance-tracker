@@ -11,7 +11,7 @@ import { filterTransactionsByPeriod, getPeriodLabel } from '../utils/dateFilters
 // Quick Add Transaction Component
 const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
   const { addTransaction } = useTransactions();
-  const { showToast } = useToast();
+  const { success, error } = useToast();
   const [formData, setFormData] = useState({
     amount: '',
     category: '',
@@ -26,7 +26,7 @@ const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.amount || !formData.category) {
-      showToast('Please fill all required fields', 'error');
+      error('Please fill all required fields');
       return;
     }
 
@@ -39,9 +39,9 @@ const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
         date: new Date().toISOString().split('T')[0]
       });
       setFormData({ amount: '', category: '', description: '', type: 'expense' });
-      showToast('Transaction added successfully!', 'success');
-    } catch (error) {
-      showToast('Failed to add transaction', 'error');
+      success('Transaction added successfully!');
+    } catch (err) {
+      error('Failed to add transaction');
     } finally {
       setIsSubmitting(false);
     }
