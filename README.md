@@ -122,15 +122,11 @@ finance-tracker/
 
 This application can be deployed using various hosting services:
 
-**Frontend Options:**
-- Vercel (recommended for React apps)
-- Netlify
-- AWS S3 with CloudFront
+**Frontend:**
+- Vercel 
 
-**Backend Options:**
-- Railway
-- Heroku
-- DigitalOcean App Platform
+**Backend:**
+- Render
 
 **Database:**
 - MongoDB Atlas provides free tier hosting
