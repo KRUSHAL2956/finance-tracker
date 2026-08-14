@@ -6,9 +6,6 @@ function Goals() {
   const { formatCurrency } = useSettings();
   const { goals, addGoal, updateGoal } = useGoals();
 
-  console.log('Goals component - goals from context:', goals);
-  console.log('Goals component - goals length:', goals ? goals.length : 'undefined');
-
   const [newGoal, setNewGoal] = useState({ name: '', target: '', category: 'savings' });
   const [showAddGoal, setShowAddGoal] = useState(false);
 

@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useTransactions } from '../context/TransactionContext';
 import { useSettings } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
-// import { api } from '../services/api';
+import { api } from '../services/api';
 
 function AIAssistant() {
   const { transactions, getStats } = useTransactions();
@@ -19,7 +19,6 @@ function AIAssistant() {
   ]);
   const [inputMessage, setInputMessage] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [apiCallCount, setApiCallCount] = useState(0);
   const [aiInsights, setAiInsights] = useState([]);
   const [isLoadingInsights, setIsLoadingInsights] = useState(false);
   const [lastUpdateTime, setLastUpdateTime] = useState(null);
@@ -30,115 +29,40 @@ function AIAssistant() {
     ? ((stats.monthlyIncome - stats.monthlyExpenses) / stats.monthlyIncome) * 100 
     : 0;
 
-  const handleSendMessage = async () => {
-    if (!inputMessage.trim() || isTyping) return;
+  const handleSendMessage = async (customText) => {
+    const textToSend = customText || inputMessage;
+    if (!textToSend.trim() || isTyping) return;
 
     const userMessage = {
       id: messages.length + 1,
       type: 'user',
-      content: inputMessage,
+      content: textToSend,
       timestamp: new Date()
     };
 
     setMessages(prev => [...prev, userMessage]);
-    const currentMessage = inputMessage;
-    setInputMessage('');
+    if (!customText) setInputMessage('');
     setIsTyping(true);
 
     try {
-      // Call Groq API directly from frontend
-      const GROQ_API_KEY = process.env.REACT_APP_GROQ_API_KEY;
-      const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-
-      // Create financial context for the AI
-      const financialContext = {
-        totalTransactions: transactions?.length || 0,
-        monthlyIncome: stats.monthlyIncome || 0,
-        monthlyExpenses: stats.monthlyExpenses || 0,
-        netBalance: stats.netBalance || 0,
-        savingsRate: savingsRate.toFixed(1)
-      };
-
-      // Create system prompt for financial advisor
-      const systemPrompt = `You are a concise AI Financial Advisor. Provide brief, actionable advice using the user's data.
-
-User Data: Income ₹${financialContext.monthlyIncome}, Expenses ₹${financialContext.monthlyExpenses}, Savings ${financialContext.savingsRate}%
-
-Rules:
-- Maximum 2 sentences per response
-- No emojis, asterisks, or formatting
-- Reference specific amounts when relevant
-- Be direct and actionable
-- Plain text only
-
-Keep responses under 30 words when possible.`;
-
-      // Build conversation context (last 6 messages for context)
-      const conversationHistory = messages.slice(-6).map(msg => ({
-        role: msg.type === 'user' ? 'user' : 'assistant',
-        content: msg.content
-      }));
-
-      const groqRequest = {
-        model: "llama-3.1-8b-instant",
-        messages: [
-          {
-            role: "system",
-            content: systemPrompt
-          },
-          ...conversationHistory,
-          {
-            role: "user", 
-            content: currentMessage
-          }
-        ],
-        max_tokens: 80,
-        temperature: 0.6,
-        top_p: 0.8,
-        frequency_penalty: 0.4,
-        presence_penalty: 0.3,
-        stream: false
-      };
-
-      const response = await fetch(GROQ_API_URL, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${GROQ_API_KEY}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(groqRequest)
-      });
-
-      if (!response.ok) {
-        throw new Error(`Groq API error: ${response.status}`);
-      }
-
-      const groqResponse = await response.json();
-      
-      // Increment API call counter for successful calls
-      setApiCallCount(prev => prev + 1);
-      console.log(apiCallCount);
-      
-      const aiMessage = groqResponse.choices?.[0]?.message?.content || 
-        "I apologize, but I'm having trouble processing your request right now. Please try asking about your spending patterns, budget planning, or savings strategies.";
+      const res = await api.aiChat(textToSend, stats, transactions, token);
 
       const aiResponse = {
         id: messages.length + 2,
         type: 'ai',
-        content: aiMessage,
+        content: res.message || "I'm having trouble processing your request.",
         timestamp: new Date(),
-        fallback: false
+        fallback: res.fallback || false
       };
 
       setMessages(prev => [...prev, aiResponse]);
     } catch (error) {
       console.error('AI Chat Error:', error);
       
-      // Professional fallback response if API fails
       const fallbackResponse = {
         id: messages.length + 2,
         type: 'ai',
-        content: `I'm experiencing technical difficulties accessing the AI service. Based on your current financial profile - Monthly Income: ${formatCurrency(stats.monthlyIncome)}, Monthly Expenses: ${formatCurrency(stats.monthlyExpenses)}, and Savings Rate: ${savingsRate.toFixed(1)}% - I recommend focusing on expense tracking and maintaining your current savings trajectory. Please try your question again in a moment.`,
+        content: `Based on your current profile — Income: ${formatCurrency(stats.monthlyIncome)}, Expenses: ${formatCurrency(stats.monthlyExpenses)}, Savings Rate: ${savingsRate.toFixed(1)}% — I recommend focusing on expense tracking and maintaining your current savings trajectory.`,
         timestamp: new Date(),
         fallback: true
       };
@@ -149,92 +73,20 @@ Keep responses under 30 words when possible.`;
     }
   };
 
-  // Function to generate AI insights using real transaction data
+  // Function to generate AI insights using real transaction data via backend API
   const generateAIInsights = useCallback(async () => {
     setIsLoadingInsights(true);
     try {
-      const GROQ_API_KEY = process.env.REACT_APP_GROQ_API_KEY;
-      const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
+      const res = await api.aiInsights(stats, transactions, token);
 
-      // Analyze actual transaction patterns
-      const categorySpending = transactions.reduce((acc, transaction) => {
-        if (transaction.type === 'expense') {
-          acc[transaction.category] = (acc[transaction.category] || 0) + Math.abs(transaction.amount);
-        }
-        return acc;
-      }, {});
+      if (res.insights) {
+        const insightArray = typeof res.insights === 'string'
+          ? res.insights.split('\n')
+              .filter(line => line.trim() && /^\d+\./.test(line.trim()))
+              .map(line => line.replace(/^\d+\.\s*/, '').trim())
+          : res.insights;
 
-      const topSpendingCategories = Object.entries(categorySpending)
-        .sort(([,a], [,b]) => b - a)
-        .slice(0, 5)
-        .map(([category, amount]) => `${category}: ₹${amount.toLocaleString()}`);
-
-      // Recent transactions for pattern analysis
-      // const recentTransactions = transactions
-      //   .filter(t => new Date(t.date) > new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))
-      //   .slice(0, 10);
-
-      // const avgDailySpending = stats.monthlyExpenses / 30;
-      // const expenseRatio = (stats.monthlyExpenses / stats.monthlyIncome * 100).toFixed(1);
-
-      const insightPrompt = `Provide exactly 3 brief financial insights (maximum 15 words each):
-
-Data: Income ₹${stats.monthlyIncome}, Expenses ₹${stats.monthlyExpenses}, Savings ${savingsRate.toFixed(1)}%
-Top spending: ${topSpendingCategories.slice(0, 3).join(', ')}
-
-Format: 
-1. [Brief insight - max 15 words]
-2. [Brief insight - max 15 words] 
-3. [Brief insight - max 15 words]
-
-Requirements:
-- Maximum 15 words per insight
-- No emojis or symbols
-- Actionable advice only
-- Reference real amounts`;
-
-      const groqRequest = {
-        model: "llama-3.1-8b-instant",
-        messages: [
-          {
-            role: "system",
-            content: "You are a concise AI Financial Analyst. Provide exactly 3 brief insights, maximum 15 words each. Be direct and actionable."
-          },
-          {
-            role: "user",
-            content: insightPrompt
-          }
-        ],
-        max_tokens: 150,
-        temperature: 0.5,
-        top_p: 0.7,
-        frequency_penalty: 0.3,
-        presence_penalty: 0.2,
-        stream: false
-      };
-
-      const response = await fetch(GROQ_API_URL, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${GROQ_API_KEY}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(groqRequest)
-      });
-
-      if (response.ok) {
-        const groqResponse = await response.json();
-        setApiCallCount(prev => prev + 1);
-        
-        const insights = groqResponse.choices?.[0]?.message?.content || 
-          "Unable to generate insights. Please ensure you have recent transaction data.";
-        
-        // Parse insights into array
-        const insightArray = insights.split('\n')
-          .filter(line => line.trim() && /^\d+\./.test(line.trim()))
-          .map(line => line.replace(/^\d+\.\s*/, '').trim());
-        
-        setAiInsights(insightArray.length > 0 ? insightArray : [insights]);
+        setAiInsights(insightArray.length > 0 ? insightArray : [res.insights]);
         setLastUpdateTime(new Date());
       }
     } catch (error) {
@@ -248,7 +100,7 @@ Requirements:
     } finally {
       setIsLoadingInsights(false);
     }
-  }, [transactions, stats.monthlyIncome, stats.monthlyExpenses, savingsRate]);
+  }, [transactions, stats, token]);
 
   // Auto-generate insights every 24 hours
   useEffect(() => {
@@ -285,13 +137,9 @@ Requirements:
 
   // Helper function to send quick questions
   const sendQuickQuestion = (question) => {
-    setInputMessage(question);
-    // Small delay to ensure input is set before sending
-    setTimeout(() => {
-      if (!isTyping) {
-        handleSendMessage();
-      }
-    }, 100);
+    if (!isTyping) {
+      handleSendMessage(question);
+    }
   };
 
   return (

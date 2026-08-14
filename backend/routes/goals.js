@@ -3,6 +3,8 @@ const User = require('../models/User');
 const auth = require('../middleware/auth');
 const router = express.Router();
 
+const crypto = require('crypto');
+
 // List goals
 router.get('/', auth, async (req, res) => {
   try {
@@ -10,7 +12,7 @@ router.get('/', auth, async (req, res) => {
     if (!user) return res.status(404).json({ message: 'User not found' });
     res.json(user.goals || []);
   } catch (e) {
-    res.status(500).json({ message: e.message });
+    res.status(500).json({ message: 'Error fetching goals' });
   }
 });
 
@@ -18,8 +20,11 @@ router.get('/', auth, async (req, res) => {
 router.post('/', auth, async (req, res) => {
   try {
     const { name, description, target, deadline, category } = req.body;
+    if (!name || target === undefined) {
+      return res.status(400).json({ message: 'Name and target are required' });
+    }
     const newGoal = {
-      id: Date.now(),
+      id: crypto.randomUUID(),
       name,
       description: description || '',
       target: parseFloat(target),

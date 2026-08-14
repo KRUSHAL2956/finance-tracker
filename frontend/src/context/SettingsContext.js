@@ -76,11 +76,6 @@ export const SettingsProvider = ({ children }) => {
 		const display = preferences.currencyDisplay || 'symbol';
 		const { compact = true, maxLength = 15 } = options;
 		
-		// Debug log for currency formatting
-		if (process.env.NODE_ENV === 'development') {
-			console.log('formatCurrency:', { amount, currency, display, preferences: preferences.currencyDisplay, userCurrency: user?.currency });
-		}
-		
 		// Use appropriate locale for the currency
 		const locale = currency === 'INR' ? 'en-IN' : 
 		              currency === 'EUR' ? 'de-DE' : 

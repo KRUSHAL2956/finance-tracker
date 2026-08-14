@@ -16,22 +16,45 @@ router.get('/', auth, async (req, res) => {
 // Create
 router.post('/', auth, async (req, res) => {
   try {
-    const tx = new Transaction({ ...req.body, userId: req.userId });
+    const { description, category, amount, type, date } = req.body;
+    if (!description || amount === undefined || !type) {
+      return res.status(400).json({ message: 'Description, amount, and type are required' });
+    }
+    const tx = new Transaction({
+      description,
+      category: category || 'Other',
+      amount: Number(amount),
+      type,
+      date: date || new Date(),
+      userId: req.userId
+    });
     await tx.save();
     res.status(201).json(tx);
   } catch (e) {
-    res.status(500).json({ message: e.message });
+    res.status(500).json({ message: 'Error creating transaction' });
   }
 });
 
 // Update
 router.put('/:id', auth, async (req, res) => {
   try {
-    const tx = await Transaction.findOneAndUpdate({ _id: req.params.id, userId: req.userId }, req.body, { new: true });
+    const { description, category, amount, type, date } = req.body;
+    const updateFields = {};
+    if (description !== undefined) updateFields.description = description;
+    if (category !== undefined) updateFields.category = category;
+    if (amount !== undefined) updateFields.amount = Number(amount);
+    if (type !== undefined) updateFields.type = type;
+    if (date !== undefined) updateFields.date = date;
+
+    const tx = await Transaction.findOneAndUpdate(
+      { _id: req.params.id, userId: req.userId },
+      updateFields,
+      { new: true }
+    );
     if (!tx) return res.status(404).json({ message: 'Transaction not found' });
     res.json(tx);
   } catch (e) {
-    res.status(500).json({ message: e.message });
+    res.status(500).json({ message: 'Error updating transaction' });
   }
 });
 

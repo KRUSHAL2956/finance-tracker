@@ -119,7 +119,7 @@ export const QuickExpenseChart = ({ data, height = 180, formatCurrency }) => {
                 fontWeight="600"
                 fontFamily="var(--font-mono)"
               >
-                ₹{(item.value / 100000).toFixed(1)}L
+                {formatCurrency ? formatCurrency(item.value, { compact: true }) : item.value.toLocaleString()}
               </text>
               
               {/* Value on top of bar - always show for zoomed view */}
@@ -133,7 +133,7 @@ export const QuickExpenseChart = ({ data, height = 180, formatCurrency }) => {
                   fontWeight="700"
                   fontFamily="var(--font-mono)"
                 >
-                  ₹{(item.value / 1000).toFixed(0)}k
+                  {formatCurrency ? formatCurrency(item.value, { compact: true }) : item.value.toLocaleString()}
                 </text>
               )}
             </g>

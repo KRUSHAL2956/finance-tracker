@@ -229,9 +229,6 @@ function Login({ onLogin }) {
                 <span className="checkbox-custom"></span>
                 Remember me
               </label>
-              <button type="button" className="forgot-link" style={{ background: 'none', border: 'none', color: 'inherit', textDecoration: 'underline', cursor: 'pointer' }}>
-                Forgot password?
-              </button>
             </div>
           )}
 

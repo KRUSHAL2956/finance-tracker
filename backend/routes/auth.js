@@ -13,10 +13,10 @@ router.post('/register', async (req, res) => {
     if (existing) return res.status(400).json({ message: 'User already exists' });
     const user = new User({ name, email, username, password });
     await user.save();
-    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET);
+    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
     res.status(201).json({ token, user: { id: user._id, name, email, username, createdAt: user.createdAt } });
   } catch (e) {
-    res.status(500).json({ message: e.message });
+    res.status(500).json({ message: 'Server error during registration' });
   }
 });
 
@@ -28,10 +28,10 @@ router.post('/login', async (req, res) => {
     const user = isEmail ? await User.findOne({ email: email.toLowerCase() }) : await User.findOne({ username: email });
     if (!user) return res.status(404).json({ message: 'User not found' });
     if (!(await user.comparePassword(password))) return res.status(401).json({ message: 'Wrong password' });
-    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET);
+    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
     res.json({ token, user: { id: user._id, name: user.name, email: user.email, username: user.username, createdAt: user.createdAt } });
   } catch (e) {
-    res.status(500).json({ message: e.message });
+    res.status(500).json({ message: 'Server error during login' });
   }
 });
 

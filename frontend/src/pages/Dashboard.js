@@ -32,7 +32,7 @@ const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
 
     setIsSubmitting(true);
     try {
-      const amount = formData.type === 'expense' ? -Math.abs(parseFloat(formData.amount)) : Math.abs(parseFloat(formData.amount));
+      const amount = parseFloat(formData.amount);
       await addTransaction({
         ...formData,
         amount,

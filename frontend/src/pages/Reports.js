@@ -360,8 +360,8 @@ function Reports() {
               
               return {
                 period: futureDate.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }),
-                income: avgIncome * (1 + (Math.random() - 0.5) * 0.1), // ±5% variation
-                expenses: avgExpenses * (1 + (Math.random() - 0.5) * 0.1)
+                income: avgIncome,
+                expenses: avgExpenses
               };
             })
           ]}
@@ -403,16 +403,15 @@ function Reports() {
                         {percentage.toFixed(1)}%
                       </td>
                       <td style={{ padding: '1rem', textAlign: 'center' }}>
-                        <span style={{ color: Math.random() > 0.5 ? 'var(--income-green)' : 'var(--expense-red)', display: 'inline-flex', alignItems: 'center' }}>
-                          {Math.random() > 0.5 ? (
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/>
-                            </svg>
-                          ) : (
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M16 18l2.29-2.29-4.88-4.88-4 4L2 7.41 3.41 6l6 6 4-4 6.3 6.29L22 12v6z"/>
-                            </svg>
-                          )}
+                        <span style={{ 
+                          color: percentage > 25 ? 'var(--expense-red)' : 'var(--income-green)', 
+                          fontSize: '0.75rem', 
+                          fontWeight: '600',
+                          padding: '0.25rem 0.5rem',
+                          background: percentage > 25 ? '#fee2e2' : '#dcfce7',
+                          borderRadius: '12px'
+                        }}>
+                          {percentage > 25 ? 'High' : 'Normal'}
                         </span>
                       </td>
                     </tr>
