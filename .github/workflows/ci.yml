@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-test:
+    name: Backend Syntax & Tests
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27099:27017
+    env:
+      TEST_MONGODB_URI: mongodb://127.0.0.1:27099/finance_tracker_ci_test
+      AUTH_RATE_LIMIT_MAX: 25
+      AI_RATE_LIMIT_MAX: 30
+      GROQ_TIMEOUT_MS: 200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Backend syntax check
+        working-directory: backend
+        run: |
+          for f in server.js middleware/*.js models/*.js routes/*.js utils/*.js; do
+            if [ -f "$f" ]; then node -c "$f"; fi
+          done
+      - name: Run Phase A-E backend tests
+        run: >
+          node --test
+          backend/tests/phaseA.security.test.js
+          backend/tests/phaseB.validation.test.js
+          backend/tests/phaseB.calculations.test.mjs
+          backend/tests/phaseB.remediation.test.mjs
+          backend/tests/phaseC.core.test.js
+          backend/tests/phaseC.importExport.test.mjs
+          backend/tests/phaseE.performance.test.js
+      - name: Run Phase G2 security tests
+        env:
+          AUTH_RATE_LIMIT_MAX: 12
+          AI_RATE_LIMIT_MAX: 10
+          GROQ_TIMEOUT_MS: 150
+          GROQ_API_KEY: ci-dummy-groq-key
+        run: node --test backend/tests/phaseG2.security.test.js
+      - name: Run Phase G3 operational tests
+        run: node --test backend/tests/phaseG3.operational.test.js
+
+  frontend-test-and-build:
+    name: Frontend Tests & Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Run frontend Jest tests
+        working-directory: frontend
+        run: npm test -- --watchAll=false
+      - name: Build production bundle
+        working-directory: frontend
+        run: npm run build
+

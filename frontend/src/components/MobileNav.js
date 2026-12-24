@@ -5,12 +5,12 @@ function MobileNav() {
   const location = useLocation();
 
   const navItems = [
-    { path: '/', label: 'Home', icon: '' },
-    { path: '/transactions', label: 'Trans', icon: '' },
-    { path: '/reports', label: 'Reports', icon: '' },
-
-    { path: '/ai-assistant', label: 'AI', icon: '' },
-    { path: '/settings', label: 'Settings', icon: '' }
+    { path: '/', label: 'Home', icon: 'dashboard' },
+    { path: '/transactions', label: 'Trans', icon: 'credit_card' },
+    { path: '/reports', label: 'Reports', icon: 'bar_chart' },
+    { path: '/goals', label: 'Goals', icon: 'track_changes' },
+    { path: '/ai-assistant', label: 'AI', icon: 'psychology' },
+    { path: '/settings', label: 'Settings', icon: 'settings' }
   ];
 
   return (
@@ -22,7 +22,7 @@ function MobileNav() {
               to={item.path}
               className={`mobile-nav-link ${location.pathname === item.path ? 'active' : ''}`}
             >
-              <span className="mobile-nav-icon">{item.icon}</span>
+              <span className="mobile-nav-icon material-icons">{item.icon}</span>
               <span>{item.label}</span>
             </Link>
           </li>

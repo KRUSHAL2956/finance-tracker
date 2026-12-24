@@ -22,7 +22,7 @@ const SkeletonBase = ({ width, height, borderRadius = '4px', className = '', sty
       width,
       height,
       borderRadius,
-      background: 'linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%)',
+      background: 'linear-gradient(90deg, var(--skeleton-base) 25%, var(--skeleton-highlight) 50%, var(--skeleton-base) 75%)',
       backgroundSize: '200% 100%',
       animation: 'shimmer 1.5s infinite, pulse 2s infinite',
       position: 'relative',

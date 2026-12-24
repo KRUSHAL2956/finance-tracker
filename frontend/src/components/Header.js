@@ -16,17 +16,24 @@ function Header({ theme, onToggleTheme }) {
     setIsDropdownOpen(!isDropdownOpen);
   };
 
-  // Close dropdown when clicking outside
+  // Close dropdown when clicking outside or pressing Escape
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setIsDropdownOpen(false);
       }
     };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsDropdownOpen(false);
+      }
+    };
 
     document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
   return (
@@ -40,7 +47,12 @@ function Header({ theme, onToggleTheme }) {
         </Link>
       </div>
       <div className="header-right">
-        <button className="theme-toggle" onClick={onToggleTheme}>
+        <button
+          type="button"
+          className="theme-toggle touch-target"
+          onClick={onToggleTheme}
+          aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+        >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
             {theme === 'light' ? (
               <path d="M9 2c-1.05 0-2.05.16-3 .46 4.06 1.27 7 5.06 7 9.54 0 4.48-2.94 8.27-7 9.54.95.3 1.95.46 3 .46 5.52 0 10-4.48 10-10S14.52 2 9 2z"/>
@@ -52,7 +64,14 @@ function Header({ theme, onToggleTheme }) {
         
         {/* Profile Dropdown */}
         <div className="profile-dropdown" ref={dropdownRef}>
-          <button className="profile-button" onClick={toggleDropdown}>
+          <button
+            type="button"
+            className="profile-button touch-target"
+            onClick={toggleDropdown}
+            aria-label="Account menu"
+            aria-expanded={isDropdownOpen}
+            aria-haspopup="menu"
+          >
             <div className="profile-avatar">
               {user?.profilePicture ? (
                 <img src={user.profilePicture} alt="Profile" />

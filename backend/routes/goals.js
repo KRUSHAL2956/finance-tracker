@@ -8,7 +8,7 @@ const crypto = require('crypto');
 // List goals
 router.get('/', auth, async (req, res) => {
   try {
-    const user = await User.findById(req.userId);
+    const user = await User.findById(req.userId).select('goals').lean();
     if (!user) return res.status(404).json({ message: 'User not found' });
     res.json(user.goals || []);
   } catch (e) {
@@ -52,7 +52,17 @@ router.put('/:id', auth, async (req, res) => {
     if (!user) return res.status(404).json({ message: 'User not found' });
     const idx = user.goals.findIndex(g => g.id == req.params.id);
     if (idx === -1) return res.status(404).json({ message: 'Goal not found' });
-    user.goals[idx] = { ...user.goals[idx], ...req.body };
+    const { name, description, target, deadline, category, currentAmount, progress } = req.body || {};
+    const updatedGoal = { ...user.goals[idx] };
+    if (name !== undefined) updatedGoal.name = name;
+    if (description !== undefined) updatedGoal.description = description;
+    if (target !== undefined) updatedGoal.target = target;
+    if (deadline !== undefined) updatedGoal.deadline = deadline;
+    if (category !== undefined) updatedGoal.category = category;
+    if (currentAmount !== undefined) updatedGoal.currentAmount = currentAmount;
+    if (progress !== undefined) updatedGoal.progress = progress;
+    user.goals[idx] = updatedGoal;
+    user.markModified('goals');
     await user.save();
     res.json(user.goals[idx]);
   } catch (e) {

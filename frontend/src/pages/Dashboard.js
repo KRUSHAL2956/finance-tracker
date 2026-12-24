@@ -1,16 +1,19 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useTransactions } from '../context/TransactionContext';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useToast } from '../context/ToastContext';
 import { QuickExpenseChart } from '../components/DashboardCharts';
 import { DashboardCardSkeleton, TransactionSkeleton } from '../components/SkeletonLoader';
-import { filterTransactionsByPeriod, getPeriodLabel } from '../utils/dateFilters';
+import { filterTransactionsByPeriod, getLocalDateString, getPeriodLabel } from '../utils/dateFilters';
+import { calculateExpenseCategoryBreakdown, calculatePeriodSummary, validatePositiveAmountInput } from '../utils/financeCalculations';
 
 
 // Quick Add Transaction Component
-const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
+const QuickAddTransaction = ({ currencySymbol, timeZone }) => {
   const { addTransaction } = useTransactions();
+  const { categories } = useSettings();
   const { success, error } = useToast();
   const [formData, setFormData] = useState({
     amount: '',
@@ -20,26 +23,51 @@ const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const expenseCategories = ['Groceries', 'Shopping', 'Entertainment', 'Bills & Utilities', 'Rent', 'Transport', 'Food & Dining', 'Healthcare', 'Other'];
-  const incomeCategories = ['Salary', 'Freelance', 'Business', 'Investment', 'Other'];
+  const availableCategories = useMemo(() => {
+    const list = formData.type === 'expense' ? categories?.expense : categories?.income;
+    return Array.isArray(list) ? list : [];
+  }, [categories, formData.type]);
+
+  // Clear stale category selection if removed in Settings
+  useEffect(() => {
+    if (formData.category && !availableCategories.includes(formData.category)) {
+      setFormData((prev) => ({ ...prev, category: '' }));
+    }
+  }, [formData.category, availableCategories]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.amount || !formData.category) {
-      error('Please fill all required fields');
+    if (availableCategories.length === 0) {
+      error('No categories available. Please add a category in Settings.');
+      return;
+    }
+    if (!formData.amount || !formData.category || !availableCategories.includes(formData.category)) {
+      error('Please fill all required fields with a valid category');
       return;
     }
 
+    const amountCheck = validatePositiveAmountInput(formData.amount);
+    if (!amountCheck.valid) {
+      error(amountCheck.error);
+      return;
+    }
+
+    const description = formData.description.trim() || formData.category;
+
     setIsSubmitting(true);
     try {
-      const amount = parseFloat(formData.amount);
-      await addTransaction({
+      const result = await addTransaction({
         ...formData,
-        amount,
-        date: new Date().toISOString().split('T')[0]
+        description,
+        amount: amountCheck.value,
+        date: getLocalDateString(new Date(), timeZone)
       });
-      setFormData({ amount: '', category: '', description: '', type: 'expense' });
-      success('Transaction added successfully!');
+      if (result?.success) {
+        setFormData({ amount: '', category: '', description: '', type: 'expense' });
+        success('Transaction added successfully!');
+      } else {
+        error(result?.error || 'Failed to add transaction');
+      }
     } catch (err) {
       error('Failed to add transaction');
     } finally {
@@ -103,6 +131,8 @@ const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
         <div style={{ position: 'relative' }}>
           <input
             type="number"
+            min="0.01"
+            step="0.01"
             placeholder="Enter amount"
             value={formData.amount}
             onChange={(e) => setFormData(prev => ({ ...prev, amount: e.target.value }))}
@@ -116,11 +146,7 @@ const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
               outline: 'none',
               transition: 'all 0.2s',
               boxSizing: 'border-box',
-              fontFamily: 'var(--font-primary)',
-              '&:focus': {
-                borderColor: 'var(--gray-700)',
-                boxShadow: '0 0 0 1px var(--gray-700)'
-              }
+              fontFamily: 'var(--font-primary)'
             }}
             required
           />
@@ -133,7 +159,7 @@ const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
             fontSize: '0.875rem',
             fontWeight: '500'
           }}>
-            ₹
+            {currencySymbol}
           </span>
         </div>
 
@@ -141,6 +167,7 @@ const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
         <select
           value={formData.category}
           onChange={(e) => setFormData(prev => ({ ...prev, category: e.target.value }))}
+          disabled={availableCategories.length === 0}
           style={{
             width: '100%',
             padding: '0.75rem',
@@ -149,13 +176,16 @@ const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
             fontSize: '0.875rem',
             outline: 'none',
             transition: 'border-color 0.2s',
-            background: 'white',
+            background: 'var(--bg-primary)',
+            color: 'var(--text-primary)',
             boxSizing: 'border-box'
           }}
           required
         >
-          <option value="">Select Category</option>
-          {(formData.type === 'expense' ? expenseCategories : incomeCategories).map(cat => (
+          <option value="">
+            {availableCategories.length === 0 ? 'No categories available' : 'Select Category'}
+          </option>
+          {availableCategories.map(cat => (
             <option key={cat} value={cat}>{cat}</option>
           ))}
         </select>
@@ -203,70 +233,61 @@ const QuickAddTransaction = ({ formatCurrency, selectedPeriod }) => {
 };
 
 function Dashboard() {
-  const { transactions, loading } = useTransactions();
+  const { transactions, loading, ensureAllTransactions } = useTransactions();
   const { user } = useAuth();
-  const { formatCurrency } = useSettings();
+  const { formatCurrency, getCurrencySymbol, formatDate } = useSettings();
   const [selectedPeriod, setSelectedPeriod] = useState('all');
   const [transactionLimit, setTransactionLimit] = useState(5);
+  const timeZone = user?.timezone;
+
+  useEffect(() => {
+    ensureAllTransactions();
+  }, [ensureAllTransactions]);
   
   const filteredTransactions = useMemo(() => {
-    return filterTransactionsByPeriod(transactions, selectedPeriod);
-  }, [transactions, selectedPeriod]);
+    return filterTransactionsByPeriod(transactions, selectedPeriod, { timeZone });
+  }, [transactions, selectedPeriod, timeZone]);
   
   const stats = useMemo(() => {
-    const totalIncome = filteredTransactions.filter(t => t.amount > 0).reduce((sum, t) => sum + t.amount, 0);
-    const totalExpenses = filteredTransactions.filter(t => t.amount < 0).reduce((sum, t) => sum + Math.abs(t.amount), 0);
-    const netBalance = totalIncome - totalExpenses;
-    return {
-      totalBalance: netBalance,
-      monthlyIncome: totalIncome,
-      monthlyExpenses: totalExpenses,
-      savings: netBalance > 0 ? netBalance * 0.2 : 0,
-      netBalance
-    };
+    return calculatePeriodSummary(filteredTransactions);
   }, [filteredTransactions]);
   
   const displayName = user?.name || user?.username || 'User';
+  const periodLabel = getPeriodLabel(selectedPeriod);
   
   const cards = [
     { 
-      title: 'Total Balance', 
-      value: stats.totalBalance, 
+      title: selectedPeriod === 'all' ? 'Total Balance' : `${periodLabel} Net Balance`, 
+      value: stats.netBalance, 
       icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
     },
     { 
-      title: 'Monthly Income', 
-      value: stats.monthlyIncome, 
+      title: `${periodLabel} Income`, 
+      value: stats.totalIncome, 
       icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="m16 6 2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>
     },
     { 
-      title: 'Monthly Expenses', 
-      value: stats.monthlyExpenses, 
+      title: `${periodLabel} Expenses`, 
+      value: stats.totalExpenses, 
       icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="m16 18 2.29-2.29-4.88-4.88-4 4L2 7.41 3.41 6l6 6 4-4 6.3 6.29L22 12v6z"/></svg>
     },
     { 
-      title: 'Savings', 
-      value: stats.savings, 
+      title: 'Net Savings', 
+      value: stats.netSavings, 
+      subtitle: stats.totalIncome > 0 ? `Savings rate: ${stats.savingsRate.toFixed(1)}%` : periodLabel,
       icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M15 10.5c0 .83-.67 1.5-1.5 1.5s-1.5-.67-1.5-1.5.67-1.5 1.5-1.5 1.5.67 1.5 1.5zm4-6.5H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H5V8h14v10z"/></svg>
     }
   ];
 
+  const recentTransactions = useMemo(
+    () => filteredTransactions.slice(0, transactionLimit),
+    [filteredTransactions, transactionLimit]
+  );
 
-
-  const recentTransactions = filteredTransactions.slice(0, transactionLimit);
-
-  const getChartData = () => {
-    const expenseCategories = {};
-    filteredTransactions.forEach(t => {
-      if (t.category && t.type === 'expense') {
-        expenseCategories[t.category] = (expenseCategories[t.category] || 0) + Math.abs(t.amount);
-      }
-    });
-    return Object.entries(expenseCategories)
-      .sort(([,a], [,b]) => b - a) // Sort by amount descending
-      .slice(0, 5) // Show top 5 categories
-      .map(([name, value]) => ({ name, value }));
-  };
+  const chartData = useMemo(
+    () => calculateExpenseCategoryBreakdown(filteredTransactions, 5),
+    [filteredTransactions]
+  );
 
 
 
@@ -311,7 +332,7 @@ function Dashboard() {
               </div>
               <div className="stat-value">{formatCurrency(card.value)}</div>
               <div className="stat-change positive" style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>
-                {selectedPeriod === 'all' ? 'All time total' : getPeriodLabel(selectedPeriod)}
+                {card.subtitle || (selectedPeriod === 'all' ? 'All time total' : periodLabel)}
               </div>
             </div>
           ))
@@ -347,7 +368,7 @@ function Dashboard() {
             margin: '0.5rem 0'
           }}>
             <QuickExpenseChart 
-              data={getChartData()} 
+              data={chartData} 
               height={260} 
               formatCurrency={formatCurrency} 
             />
@@ -356,8 +377,8 @@ function Dashboard() {
 
         {/* Quick Add Transaction */}
         <QuickAddTransaction 
-          formatCurrency={formatCurrency}
-          selectedPeriod={selectedPeriod}
+          currencySymbol={getCurrencySymbol()}
+          timeZone={timeZone}
         />
       </div>
 
@@ -377,7 +398,8 @@ function Dashboard() {
                   border: '1px solid var(--gray-300)',
                   fontSize: '0.75rem',
                   outline: 'none',
-                  background: 'white',
+                  background: 'var(--bg-primary)',
+                  color: 'var(--text-primary)',
                   cursor: 'pointer',
                   fontWeight: '500'
                 }}
@@ -386,9 +408,9 @@ function Dashboard() {
                 <option value={10}>Show 10</option>
                 <option value={25}>Show 25</option>
               </select>
-              <a href="/transactions" style={{ color: 'var(--trust-blue)', fontSize: '0.75rem', textDecoration: 'none', fontWeight: '500' }}>
+              <Link to="/transactions" style={{ color: 'var(--trust-blue)', fontSize: '0.75rem', textDecoration: 'none', fontWeight: '500' }}>
                 View All
-              </a>
+              </Link>
             </div>
           </div>
           <div>
@@ -434,7 +456,7 @@ function Dashboard() {
                           {transaction.description}
                         </div>
                         <div style={{ color: 'var(--gray-500)', fontSize: '0.75rem' }}>
-                          {transaction.category} {transaction.date}
+                          {transaction.category} • {formatDate(transaction.date)}
                         </div>
                       </div>
                     </div>

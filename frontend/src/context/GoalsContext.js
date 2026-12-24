@@ -11,19 +11,19 @@ export const useGoals = () => {
 };
 
 export const GoalsProvider = ({ children }) => {
-	const { token, isAuthenticated } = useAuth();
+	const { isAuthenticated } = useAuth();
 	const [goals, setGoals] = useState([]);
 	const [loading, setLoading] = useState(false);
 
 	useEffect(() => {
 		const fetchGoals = async () => {
-			if (!isAuthenticated || !token) {
+			if (!isAuthenticated) {
 				setGoals([]);
 				return;
 			}
 			setLoading(true);
 			try {
-				const data = await api.getGoals(token);
+				const data = await api.getGoals();
 				setGoals(data || []);
 			} catch (e) {
 				console.warn('Failed to fetch goals', e);
@@ -32,11 +32,11 @@ export const GoalsProvider = ({ children }) => {
 			}
 		};
 		fetchGoals();
-	}, [token, isAuthenticated]);
+	}, [isAuthenticated]);
 
 	const addGoal = async (goal) => {
 		try {
-			const newGoal = await api.createGoal(goal, token);
+			const newGoal = await api.createGoal(goal);
 			setGoals(g => [...g, newGoal]);
 			return newGoal;
 		} catch (e) {
@@ -47,7 +47,7 @@ export const GoalsProvider = ({ children }) => {
 
 	const updateGoal = async (id, patch) => {
 		try {
-			const updated = await api.updateGoal(id, patch, token);
+			const updated = await api.updateGoal(id, patch);
 			setGoals(g => g.map(goal => goal.id === id ? updated : goal));
 			return updated;
 		} catch (e) {
@@ -58,7 +58,7 @@ export const GoalsProvider = ({ children }) => {
 
 	const deleteGoal = async (id) => {
 		try {
-			await api.deleteGoal(id, token);
+			await api.deleteGoal(id);
 			setGoals(g => g.filter(goal => goal.id !== id));
 		} catch (e) {
 			console.error('Failed to delete goal:', e);

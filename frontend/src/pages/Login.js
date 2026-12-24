@@ -11,8 +11,7 @@ function Login({ onLogin }) {
     name: '',
     email: '',
     password: '',
-    confirmPassword: '',
-    rememberMe: false
+    confirmPassword: ''
   });
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
@@ -97,8 +96,7 @@ function Login({ onLogin }) {
       name: '',
       email: '',
       password: '',
-      confirmPassword: '',
-      rememberMe: false
+      confirmPassword: ''
     });
   };
 
@@ -122,9 +120,10 @@ function Login({ onLogin }) {
         <form onSubmit={handleSubmit} className="login-form">
           {isSignUp && (
             <div className="form-group">
-              <label className="form-label">Full Name</label>
+              <label htmlFor="login-name" className="form-label">Full Name</label>
               <div className="input-wrapper">
                 <input
+                  id="login-name"
                   type="text"
                   name="name"
                   className={`form-input ${errors.name ? 'error' : ''}`}
@@ -139,9 +138,10 @@ function Login({ onLogin }) {
           )}
 
           <div className="form-group">
-            <label className="form-label">Email Address</label>
+            <label htmlFor="login-email" className="form-label">Email Address</label>
             <div className="input-wrapper">
               <input
+                id="login-email"
                 type="email"
                 name="email"
                 className={`form-input ${errors.email ? 'error' : ''}`}
@@ -155,9 +155,10 @@ function Login({ onLogin }) {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Password</label>
+            <label htmlFor="login-password" className="form-label">Password</label>
             <div className="input-wrapper">
               <input
+                id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 name="password"
                 className={`form-input ${errors.password ? 'error' : ''}`}
@@ -168,9 +169,10 @@ function Login({ onLogin }) {
               />
               <button
                 type="button"
-                className="password-toggle"
+                className="password-toggle touch-target"
                 onClick={() => setShowPassword(!showPassword)}
                 disabled={isLoading}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                   {showPassword ? (
@@ -186,9 +188,10 @@ function Login({ onLogin }) {
 
           {isSignUp && (
             <div className="form-group">
-              <label className="form-label">Confirm Password</label>
+              <label htmlFor="login-confirm-password" className="form-label">Confirm Password</label>
               <div className="input-wrapper">
                 <input
+                  id="login-confirm-password"
                   type={showConfirmPassword ? 'text' : 'password'}
                   name="confirmPassword"
                   className={`form-input ${errors.confirmPassword ? 'error' : ''}`}
@@ -199,9 +202,10 @@ function Login({ onLogin }) {
                 />
                 <button
                   type="button"
-                  className="password-toggle"
+                  className="password-toggle touch-target"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   disabled={isLoading}
+                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                 >
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                     {showConfirmPassword ? (
@@ -213,22 +217,6 @@ function Login({ onLogin }) {
                 </button>
               </div>
               {errors.confirmPassword && <span className="error-message">{errors.confirmPassword}</span>}
-            </div>
-          )}
-
-          {!isSignUp && (
-            <div className="form-options">
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  name="rememberMe"
-                  checked={formData.rememberMe}
-                  onChange={handleChange}
-                  disabled={isLoading}
-                />
-                <span className="checkbox-custom"></span>
-                Remember me
-              </label>
             </div>
           )}
 
@@ -264,6 +252,11 @@ function Login({ onLogin }) {
               </button>
             </p>
           </div>
+          <p style={{ marginTop: '0.75rem', fontSize: '0.85rem' }}>
+            <a href="/privacy" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>
+              Privacy Policy &amp; AI Disclosure
+            </a>
+          </p>
         </div>
       </div>
     </div>

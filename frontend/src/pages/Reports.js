@@ -1,109 +1,109 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useTransactions } from '../context/TransactionContext';
 import { useSettings } from '../context/SettingsContext';
+import { useAuth } from '../context/AuthContext';
 import { PieChart, BarChart } from '../components/Charts';
 import { FinancialHealthScore, CashFlowForecast } from '../components/AnalyticsCharts';
 import { exportToCSV, exportToExcel } from '../utils/exportUtils';
-import { filterTransactionsByPeriod } from '../utils/dateFilters';
+import { extractCalendarDate, filterTransactionsByPeriod } from '../utils/dateFilters';
+import {
+  buildMonthlyCashFlowForecast,
+  buildPeriodInsights,
+  calculateAverageTransactionAmount,
+  calculateExpenseCategoryBreakdown,
+  calculatePeriodSummary,
+  getPeriodDayCount,
+  isExpenseTransaction,
+  isIncomeTransaction
+} from '../utils/financeCalculations';
 
 function Reports() {
-  const { transactions, loading } = useTransactions();
+  const { transactions, loading, ensureAllTransactions } = useTransactions();
   const { formatCurrency } = useSettings();
+  const { user } = useAuth();
   const [selectedPeriod, setSelectedPeriod] = useState('all');
+  const timeZone = user?.timezone;
 
-  
+  useEffect(() => {
+    ensureAllTransactions();
+  }, [ensureAllTransactions]);
 
-  
+  const filteredTransactions = useMemo(
+    () => filterTransactionsByPeriod(transactions, selectedPeriod, { timeZone }),
+    [transactions, selectedPeriod, timeZone]
+  );
 
+  const categoryBreakdown = useMemo(
+    () => calculateExpenseCategoryBreakdown(filteredTransactions, 6).map(({ name, value }) => [name, value]),
+    [filteredTransactions]
+  );
 
-
-
-  const getFilteredData = () => {
-    return filterTransactionsByPeriod(transactions, selectedPeriod);
-  };
-
-  const getCategoryBreakdown = () => {
-    const filteredTransactions = getFilteredData();
-    const categoryTotals = {};
-    filteredTransactions.filter(t => t.amount < 0).forEach(transaction => {
-      const category = transaction.category;
-      categoryTotals[category] = (categoryTotals[category] || 0) + Math.abs(transaction.amount);
-    });
-    return Object.entries(categoryTotals)
-      .sort(([,a], [,b]) => b - a)
-      .slice(0, 6);
-  };
-
-  const getMonthlyTrends = () => {
-    const filteredTransactions = getFilteredData();
+  const monthlyTrends = useMemo(() => {
     const trendData = {};
-    
-    // Sort transactions by date
     const sortedTransactions = [...filteredTransactions].sort((a, b) => new Date(a.date) - new Date(b.date));
-    
+
     sortedTransactions.forEach(transaction => {
-      const date = new Date(transaction.date);
+      const dateStr = extractCalendarDate(transaction.date, timeZone);
+      if (!dateStr) return;
+      const [yr, mo, dy] = dateStr.split('-').map(Number);
+      const date = new Date(yr, mo - 1, dy);
       let key;
-      
+
       if (selectedPeriod === 'week') {
-        // For week: use day names (Mon, Tue, etc.)
         key = date.toLocaleDateString('en-US', { weekday: 'short' });
       } else if (selectedPeriod === 'month' || selectedPeriod === 'lastMonth') {
-        // For month: use week numbers (Week 1, Week 2, etc.)
-        const weekOfMonth = Math.ceil(date.getDate() / 7);
+        const weekOfMonth = Math.ceil(dy / 7);
         key = `Week ${weekOfMonth}`;
       } else if (selectedPeriod === 'year') {
-        // For year: use month names
         key = date.toLocaleDateString('en-US', { month: 'short' });
       } else {
-        // For all time: use year-month
         key = date.toLocaleDateString('en-US', { year: '2-digit', month: 'short' });
       }
-      
+
       if (!trendData[key]) {
         trendData[key] = { income: 0, expenses: 0 };
       }
-      
-      if (transaction.amount > 0) {
-        trendData[key].income += transaction.amount;
-      } else {
-        trendData[key].expenses += Math.abs(transaction.amount);
+
+      const absAmt = Math.abs(Number(transaction.amount) || 0);
+      if (isIncomeTransaction(transaction)) {
+        trendData[key].income = Math.round((trendData[key].income + absAmt) * 100) / 100;
+      } else if (isExpenseTransaction(transaction)) {
+        trendData[key].expenses = Math.round((trendData[key].expenses + absAmt) * 100) / 100;
       }
     });
-    
-    // Convert to sorted array for consistent ordering
+
     const sortedEntries = Object.entries(trendData);
-    
+
     if (selectedPeriod === 'week') {
-      // Sort by day of week
       const dayOrder = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       sortedEntries.sort(([a], [b]) => dayOrder.indexOf(a) - dayOrder.indexOf(b));
     } else if (selectedPeriod === 'month' || selectedPeriod === 'lastMonth') {
-      // Sort by week number
       sortedEntries.sort(([a], [b]) => {
-        const weekA = parseInt(a.split(' ')[1]);
-        const weekB = parseInt(b.split(' ')[1]);
+        const weekA = parseInt(a.split(' ')[1], 10);
+        const weekB = parseInt(b.split(' ')[1], 10);
         return weekA - weekB;
       });
     }
-    
+
     return Object.fromEntries(sortedEntries);
-  };
+  }, [filteredTransactions, selectedPeriod, timeZone]);
 
-  const getTopExpenses = () => {
-    const filteredTransactions = getFilteredData();
-    return filteredTransactions
-      .filter(t => t.amount < 0)
-      .sort((a, b) => a.amount - b.amount)
-      .slice(0, 5);
-  };
+  const topExpenses = useMemo(
+    () => filteredTransactions.filter(isExpenseTransaction).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 5),
+    [filteredTransactions]
+  );
 
-  const categoryBreakdown = getCategoryBreakdown();
-  const monthlyTrends = getMonthlyTrends();
-  const topExpenses = getTopExpenses();
-  const filteredTransactions = getFilteredData();
-  const totalExpenses = filteredTransactions.filter(t => t.amount < 0).reduce((sum, t) => sum + Math.abs(t.amount), 0);
-  const totalIncome = filteredTransactions.filter(t => t.amount > 0).reduce((sum, t) => sum + t.amount, 0);
+  const periodSummary = useMemo(() => calculatePeriodSummary(filteredTransactions), [filteredTransactions]);
+  const { totalExpenses, totalIncome, netBalance, savingsRate } = periodSummary;
+  const periodDays = useMemo(() => getPeriodDayCount(selectedPeriod, filteredTransactions, { timeZone }), [selectedPeriod, filteredTransactions, timeZone]);
+  const averageTransaction = useMemo(() => calculateAverageTransactionAmount(filteredTransactions), [filteredTransactions]);
+  const monthlyForecast = useMemo(() => buildMonthlyCashFlowForecast(transactions, { timeZone }), [transactions, timeZone]);
+  const periodInsights = useMemo(() => buildPeriodInsights(filteredTransactions, transactions, { timeZone }), [filteredTransactions, transactions, timeZone]);
+  const expenseRatio = totalIncome > 0 ? Math.min(100, (totalExpenses / totalIncome) * 100) : (totalExpenses > 0 ? 100 : 0);
+  const emergencyFundScore = periodInsights.monthlyBenchmark.sufficientHistory && periodInsights.monthlyBenchmark.sixMonthReserveTarget > 0 && netBalance > 0
+    ? Math.min(100, (netBalance / periodInsights.monthlyBenchmark.sixMonthReserveTarget) * 100)
+    : 0;
 
   if (loading && transactions.length === 0) {
     return (
@@ -138,9 +138,9 @@ function Reports() {
           <p style={{ color: 'var(--gray-500)', marginBottom: '1.5rem' }}>
             Add some transactions to see detailed reports and analytics.
           </p>
-          <a href="/transactions" className="btn btn-primary">
+          <Link to="/transactions" className="btn btn-primary">
             Add Your First Transaction
-          </a>
+          </Link>
         </div>
       </div>
     );
@@ -167,14 +167,20 @@ function Reports() {
             </select>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <button 
-                onClick={() => exportToCSV(transactions)}
+                onClick={async () => {
+                  const fullList = await ensureAllTransactions();
+                  exportToCSV(filterTransactionsByPeriod(fullList, selectedPeriod, { timeZone }));
+                }}
                 className="btn btn-secondary"
                 style={{ fontSize: '0.875rem' }}
               >
                 CSV Export
               </button>
               <button 
-                onClick={() => exportToExcel(transactions)}
+                onClick={async () => {
+                  const fullList = await ensureAllTransactions();
+                  exportToExcel(filterTransactionsByPeriod(fullList, selectedPeriod, { timeZone }));
+                }}
                 className="btn btn-secondary"
                 style={{ fontSize: '0.875rem' }}
               >
@@ -338,33 +344,25 @@ function Reports() {
         </div>
       </div>
 
-      {/* Cash Flow Forecast & Trends */}
+      {/* Cash Flow Trends & Historical Average */}
       <div className="card" style={{ marginBottom: '2rem' }}>
-        <h3 style={{ marginBottom: '1.5rem', fontSize: '1.25rem', fontWeight: '600' }}>
-          Cash Flow Forecast & Trends
-        </h3>
+        <div style={{ marginBottom: '1.5rem' }}>
+          <h3 style={{ fontSize: '1.25rem', fontWeight: '600', marginBottom: '0.25rem' }}>
+            Cash Flow Trends & Historical Average
+          </h3>
+          <p style={{ fontSize: '0.875rem', color: 'var(--gray-500)', margin: 0 }}>
+            {monthlyForecast.sufficientHistory
+              ? `Actual period trends alongside a 3-month historical average estimate derived from ${monthlyForecast.monthCount} recorded calendar months.`
+              : `Showing actual period data. Monthly forecast requires at least 2 distinct calendar months of history (currently ${monthlyForecast.monthCount}).`}
+          </p>
+        </div>
         <CashFlowForecast
           data={Object.entries(monthlyTrends).map(([period, data]) => ({
             period,
             income: data.income || 0,
             expenses: Math.abs(data.expenses || 0)
           }))}
-          forecast={[
-            // Simple forecast based on averages - could be enhanced with ML
-            ...Array.from({ length: 3 }, (_, i) => {
-              const avgIncome = Object.values(monthlyTrends).reduce((sum, d) => sum + (d.income || 0), 0) / Object.keys(monthlyTrends).length;
-              const avgExpenses = Object.values(monthlyTrends).reduce((sum, d) => sum + Math.abs(d.expenses || 0), 0) / Object.keys(monthlyTrends).length;
-              
-              const futureDate = new Date();
-              futureDate.setMonth(futureDate.getMonth() + i + 1);
-              
-              return {
-                period: futureDate.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }),
-                income: avgIncome,
-                expenses: avgExpenses
-              };
-            })
-          ]}
+          forecast={monthlyForecast.forecast}
           height={300}
           formatCurrency={formatCurrency}
         />
@@ -430,10 +428,10 @@ function Reports() {
         </h3>
         <FinancialHealthScore
           metrics={{
-            savingsRate: totalIncome > 0 ? ((totalIncome - totalExpenses) / totalIncome) * 100 : 0,
-            debtToIncome: 0, // Could be calculated from debt transactions
-            expenseRatio: totalIncome > 0 ? (totalExpenses / totalIncome) * 100 : 0,
-            emergencyFund: totalIncome > 0 ? Math.min(100, ((totalIncome - totalExpenses) * 6 / (totalExpenses * 6)) * 100) : 0
+            savingsRate: Math.max(0, savingsRate),
+            debtToIncome: 0,
+            expenseRatio,
+            emergencyFund: emergencyFundScore
           }}
           height={200}
         />
@@ -442,7 +440,7 @@ function Reports() {
       {/* Spending Patterns Analysis */}
       <div className="card" style={{ marginBottom: '2rem' }}>
         <h3 style={{ marginBottom: '1.5rem', fontSize: '1.125rem', fontWeight: '600' }}>
-          Spending Patterns & Predictions
+          Spending Patterns & Summary
         </h3>
   <div className="auto-grid-min200" style={{ marginBottom: '2rem' }}>
           <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}>
@@ -450,34 +448,34 @@ function Reports() {
               Daily Average Spending
             </h4>
             <p style={{ fontSize: '1.5rem', fontWeight: '700', margin: 0 }}>
-              {formatCurrency(totalExpenses / Math.max(1, selectedPeriod === 'week' ? 7 : selectedPeriod === 'month' ? 30 : selectedPeriod === 'quarter' ? 90 : 365))}
+              {formatCurrency(totalExpenses / periodDays)}
             </p>
           </div>
           
           <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}>
             <h4 style={{ fontSize: '0.875rem', fontWeight: '600', marginBottom: '0.5rem', opacity: 0.9 }}>
-              Projected Monthly Savings
+              Net Period Savings
             </h4>
             <p style={{ fontSize: '1.5rem', fontWeight: '700', margin: 0 }}>
-              {formatCurrency(Math.max(0, (totalIncome - totalExpenses) * (selectedPeriod === 'week' ? 4.33 : selectedPeriod === 'month' ? 1 : selectedPeriod === 'quarter' ? 0.33 : 0.083)))}
+              {formatCurrency(netBalance)}
             </p>
           </div>
           
           <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}>
             <h4 style={{ fontSize: '0.875rem', fontWeight: '600', marginBottom: '0.5rem', opacity: 0.9 }}>
-              Budget Efficiency
+              Savings Rate
             </h4>
             <p style={{ fontSize: '1.5rem', fontWeight: '700', margin: 0 }}>
-              {totalIncome > 0 ? Math.round(((totalIncome - totalExpenses) / totalIncome) * 100) : 0}%
+              {totalIncome > 0 ? Math.round(savingsRate) : 0}%
             </p>
           </div>
           
           <div style={{ padding: '1rem', background: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}>
             <h4 style={{ fontSize: '0.875rem', fontWeight: '600', marginBottom: '0.5rem', opacity: 0.9 }}>
-              Financial Health Score
+              Expense-to-Income Ratio
             </h4>
             <p style={{ fontSize: '1.5rem', fontWeight: '700', margin: 0 }}>
-              {Math.min(100, Math.max(0, Math.round(((totalIncome - totalExpenses) / Math.max(totalIncome, 1)) * 100 + (categoryBreakdown.length > 0 ? 20 : 0))))}/100
+              {Math.round(expenseRatio)}%
             </p>
           </div>
         </div>
@@ -506,10 +504,10 @@ function Reports() {
               Average Transaction
             </h4>
             <p style={{ fontSize: '0.875rem', color: 'var(--gray-600)', marginBottom: '0.5rem' }}>
-              Per transaction amount
+              Per active transaction
             </p>
             <p style={{ fontSize: '1.25rem', fontWeight: '700', color: 'var(--text-primary)' }}>
-              {filteredTransactions.length > 0 ? formatCurrency(Math.abs(filteredTransactions.reduce((sum, t) => sum + Math.abs(t.amount), 0) / filteredTransactions.length)) : formatCurrency(0)}
+              {formatCurrency(averageTransaction)}
             </p>
           </div>
           
@@ -521,53 +519,59 @@ function Reports() {
               Income saved this period
             </p>
             <p style={{ fontSize: '1.25rem', fontWeight: '700', color: totalIncome > 0 ? 'var(--income-green)' : 'var(--gray-500)' }}>
-              {totalIncome > 0 ? Math.round(((totalIncome - totalExpenses) / totalIncome) * 100) : 0}%
+              {totalIncome > 0 ? Math.round(savingsRate) : 0}%
             </p>
           </div>
         </div>
         
-        {/* Smart Recommendations */}
+        {/* Data-Driven Recommendations */}
         <div style={{ marginTop: '2rem', padding: '1.5rem', background: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
           <h4 style={{ fontSize: '1rem', fontWeight: '600', marginBottom: '1rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-            Smart Recommendations
+            Data-Driven Insights
           </h4>
           <div className="auto-grid-min250">
-            {categoryBreakdown.length > 0 && (
-              <div style={{ padding: '1rem', background: 'var(--bg-primary)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <h5 style={{ fontSize: '0.875rem', fontWeight: '600', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
-                  Reduce {categoryBreakdown[0][0]} Spending
-                </h5>
-                <p style={{ fontSize: '0.75rem', color: 'var(--gray-600)', marginBottom: '0.5rem' }}>
-                  Save up to {formatCurrency(categoryBreakdown[0][1] * 0.15)} monthly
-                </p>
-                <div style={{ fontSize: '0.875rem', fontWeight: '600', color: 'var(--income-green)' }}>
-                  Potential Annual Savings: {formatCurrency(categoryBreakdown[0][1] * 0.15 * 12)}
-                </div>
-              </div>
-            )}
-            
             <div style={{ padding: '1rem', background: 'var(--bg-primary)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
               <h5 style={{ fontSize: '0.875rem', fontWeight: '600', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
-                Emergency Fund Goal
+                {periodInsights.topCategory ? `Top Expense: ${periodInsights.topCategory.name}` : 'Expense Concentration'}
               </h5>
               <p style={{ fontSize: '0.75rem', color: 'var(--gray-600)', marginBottom: '0.5rem' }}>
-                Target: 6 months of expenses
+                {periodInsights.topCategory
+                  ? `Accounts for ${periodInsights.topCategory.sharePercent}% of period expenses`
+                  : 'No expense transactions recorded in this period.'}
               </p>
-              <div style={{ fontSize: '0.875rem', fontWeight: '600', color: totalExpenses * 6 > (totalIncome - totalExpenses) * 12 ? 'var(--expense-red)' : 'var(--income-green)' }}>
-                Need: {formatCurrency(Math.max(0, totalExpenses * 6 - Math.max(0, totalIncome - totalExpenses) * 12))}
+              <div style={{ fontSize: '0.875rem', fontWeight: '600', color: 'var(--expense-red)' }}>
+                {periodInsights.topCategory ? formatCurrency(periodInsights.topCategory.amount) : formatCurrency(0)}
               </div>
             </div>
             
             <div style={{ padding: '1rem', background: 'var(--bg-primary)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
               <h5 style={{ fontSize: '0.875rem', fontWeight: '600', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
-                Investment Opportunity
+                6-Month Expense Reserve Benchmark
               </h5>
               <p style={{ fontSize: '0.75rem', color: 'var(--gray-600)', marginBottom: '0.5rem' }}>
-                Recommended monthly investment
+                {periodInsights.monthlyBenchmark.sufficientHistory
+                  ? `Based on ${periodInsights.monthlyBenchmark.monthCount}-month avg (${formatCurrency(periodInsights.monthlyBenchmark.avgMonthlyExpenses)}/mo)`
+                  : `Need at least 2 months of history (currently ${periodInsights.monthlyBenchmark.monthCount} month(s)).`}
               </p>
               <div style={{ fontSize: '0.875rem', fontWeight: '600', color: 'var(--text-primary)' }}>
-                {formatCurrency(Math.max(0, (totalIncome - totalExpenses) * 0.7))}
+                {periodInsights.monthlyBenchmark.sufficientHistory
+                  ? formatCurrency(periodInsights.monthlyBenchmark.sixMonthReserveTarget)
+                  : 'Insufficient history'}
+              </div>
+            </div>
+            
+            <div style={{ padding: '1rem', background: 'var(--bg-primary)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+              <h5 style={{ fontSize: '0.875rem', fontWeight: '600', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                Period Net Savings
+              </h5>
+              <p style={{ fontSize: '0.75rem', color: 'var(--gray-600)', marginBottom: '0.5rem' }}>
+                {totalIncome > 0
+                  ? `${Math.round(savingsRate)}% of period income retained`
+                  : 'No income recorded in this period.'}
+              </p>
+              <div style={{ fontSize: '0.875rem', fontWeight: '600', color: netBalance >= 0 ? 'var(--income-green)' : 'var(--expense-red)' }}>
+                {formatCurrency(netBalance)}
               </div>
             </div>
           </div>

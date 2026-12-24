@@ -5,9 +5,9 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 
 function AIAssistant() {
-  const { transactions, getStats } = useTransactions();
+  const { transactions, getStats, ensureAllTransactions } = useTransactions();
   const { formatCurrency } = useSettings();
-  const { token } = useAuth();
+  const { isAuthenticated } = useAuth();
   // const [activeTab, setActiveTab] = useState('overview');
   const [messages, setMessages] = useState([
     {
@@ -45,7 +45,7 @@ function AIAssistant() {
     setIsTyping(true);
 
     try {
-      const res = await api.aiChat(textToSend, stats, transactions, token);
+      const res = await api.aiChat(textToSend, stats, transactions);
 
       const aiResponse = {
         id: messages.length + 2,
@@ -77,7 +77,7 @@ function AIAssistant() {
   const generateAIInsights = useCallback(async () => {
     setIsLoadingInsights(true);
     try {
-      const res = await api.aiInsights(stats, transactions, token);
+      const res = await api.aiInsights(stats, transactions);
 
       if (res.insights) {
         const insightArray = typeof res.insights === 'string'
@@ -100,11 +100,17 @@ function AIAssistant() {
     } finally {
       setIsLoadingInsights(false);
     }
-  }, [transactions, stats, token]);
+  }, [transactions, stats]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      ensureAllTransactions();
+    }
+  }, [isAuthenticated, ensureAllTransactions]);
 
   // Auto-generate insights every 24 hours
   useEffect(() => {
-    if (transactions.length > 0 && token) {
+    if (transactions.length > 0 && isAuthenticated) {
       const now = new Date();
       const shouldUpdate = !lastUpdateTime || 
         (now.getTime() - lastUpdateTime.getTime()) >= (24 * 60 * 60 * 1000); // 24 hours in milliseconds
@@ -113,7 +119,7 @@ function AIAssistant() {
         generateAIInsights();
       }
     }
-  }, [transactions.length, token, lastUpdateTime, generateAIInsights]);
+  }, [transactions.length, isAuthenticated, lastUpdateTime, generateAIInsights]);
 
   // Set up 24-hour timer for automatic updates
   useEffect(() => {
@@ -225,7 +231,7 @@ function AIAssistant() {
         </div>
 
         {/* Main Layout: Chat + Sidebar */}
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '1.5rem' }}>
+        <div className="ai-main-layout">
           
           {/* Left Side: Large AI Chat Card */}
           <div className="card">
