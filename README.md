@@ -11,7 +11,7 @@ A personal finance management application built with React 18, Express, and Mong
 - **Savings Goals:** Create savings goals and track progress.
 - **Data Portability:** Export transactions to CSV, Excel-compatible HTML (`.xls`), or JSON; import JSON backups and RFC-4180 CSV files with duplicate detection and formula-injection sanitization.
 - **AI Financial Assistant:** Financial Q&A and insights via Groq API (`llama-3.1-8b-instant`).
-- **Authentication & Security:** `httpOnly` cookie-based server-side sessions (`Session` model with SHA-256 hashed tokens and MongoDB TTL expiry), per-session CSRF token validation (`X-CSRF-Token`), `bcryptjs` password hashing, and explicit CORS origin allowlisting.
+- **Authentication & Security:** `httpOnly` cookie-based server-side sessions (`Session` model with SHA-256 hashed tokens and MongoDB TTL expiry), per-session CSRF token validation (`X-CSRF-Token`), `bcryptjs` password hashing, per-route rate limiting (`rateLimit.js`), security headers (`securityHeaders.js`), structured JSON logging (`logger.js`), and explicit CORS origin allowlisting.
 
 ## Technology Stack
 
@@ -25,17 +25,18 @@ A personal finance management application built with React 18, Express, and Mong
 ```
 finance-tracker/
 ├── backend/
-│   ├── middleware/          # auth.js (session + CSRF), errorHandler.js, requestLogger.js
+│   ├── middleware/          # auth.js, errorHandler.js, rateLimit.js, requestLogger.js, securityHeaders.js
 │   ├── models/              # User.js, Transaction.js, Session.js
 │   ├── routes/              # auth.js, transactions.js, goals.js, ai.js
-│   ├── tests/               # Node.js integration & unit tests (Phases A–C)
-│   └── server.js            # Express app, CORS, MongoDB connection, static fallback
+│   ├── tests/               # Node.js integration & unit tests (Phases A–G3)
+│   ├── utils/               # logger.js (structured JSON logging & redaction)
+│   └── server.js            # Express app, CORS, health check, graceful shutdown
 └── frontend/
     └── src/
-        ├── components/      # Charts, AnalyticsCharts, DashboardCharts, Header, Sidebar, MobileNav, Toast, SkeletonLoader, settings/*
+        ├── components/      # Charts, AnalyticsCharts, DashboardCharts, Header, Sidebar, MobileNav, RouteErrorBoundary, Toast, SkeletonLoader, settings/*
         ├── context/         # AuthContext, TransactionContext, GoalsContext, SettingsContext, ToastContext
-        ├── hooks/           # useContainerSize, useInfiniteScroll
-        ├── pages/           # Dashboard, Transactions, Reports, Goals, AIAssistant, Settings, Login
+        ├── hooks/           # useContainerSize
+        ├── pages/           # Dashboard, Transactions, Reports, Goals, AIAssistant, Settings, Login, PrivacyPolicy
         ├── services/        # api.js (centralized fetch client with credentials & CSRF)
         └── utils/           # dateFilters.js, financeCalculations.js, exportUtils.js
 ```
@@ -48,7 +49,11 @@ finance-tracker/
 - `DB_NAME` — Optional database name override
 - `FRONTEND_URL` — Allowed frontend origin for CORS (in addition to localhost and production Vercel URL)
 - `GROQ_API_KEY` — Groq API key for `/api/ai/*`
-- `NODE_ENV` — `development` or `production` (controls `Secure` and `SameSite=None` cookie flags)
+- `GROQ_TIMEOUT_MS` — Upstream Groq request timeout in ms (default `10000`)
+- `AUTH_RATE_LIMIT_MAX` — Max auth requests per 15-minute window per IP (default `25`)
+- `AI_RATE_LIMIT_MAX` — Max AI requests per 15-minute window per user/IP (default `30`)
+- `LOG_LEVEL` — `error`, `warn`, `info` (default), `debug`, or `silent`
+- `NODE_ENV` — `development` or `production` (controls `Secure` and `SameSite=None` cookie flags, HSTS, and sanitized 500 errors)
 
 ### Frontend (`frontend/.env`)
 - `REACT_APP_API_URL` — Backend API base URL (e.g. `http://localhost:5000/api`)
@@ -68,6 +73,9 @@ npm run dev
 ```bash
 # Run backend + utility unit/integration tests (requires local mongod on port 27099 or TEST_MONGODB_URI)
 node --test backend/tests/*.js backend/tests/*.mjs
+
+# Run frontend Jest tests
+cd frontend && npm test -- --watchAll=false
 
 # Frontend production build
 cd frontend && npm run build
