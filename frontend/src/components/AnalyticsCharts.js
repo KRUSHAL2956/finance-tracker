@@ -36,17 +36,10 @@ export const FinancialHealthScore = ({ metrics, height = 200 }) => {
   const strokeDashoffset = circumference - (healthScore / 100) * circumference;
 
   return (
-    <div style={{ 
-      width: '100%', 
-      height: height, 
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: '2rem'
-    }}>
+    <div className="health-score-layout" style={{ minHeight: height }}>
       {/* Main health score circle */}
-      <div style={{ flex: '0 0 200px', textAlign: 'center' }}>
-        <svg width={200} height={200} viewBox="0 0 200 200">
+      <div className="health-score-circle">
+        <svg width={200} height={200} viewBox="0 0 200 200" style={{ maxWidth: '100%', height: 'auto' }}>
           {/* Background circle */}
           <circle
             cx={center}
@@ -97,8 +90,8 @@ export const FinancialHealthScore = ({ metrics, height = 200 }) => {
       </div>
 
       {/* Metrics breakdown */}
-      <div style={{ flex: 1 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="health-metrics-grid">
           {/* Savings Rate */}
           <div style={{ padding: '0.75rem', background: 'var(--gray-50)', borderRadius: '8px' }}>
             <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', marginBottom: '0.25rem' }}>

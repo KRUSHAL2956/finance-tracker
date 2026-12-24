@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { api, setCsrfToken } from '../services/api';
 
 const AuthContext = createContext();
 
@@ -11,33 +11,48 @@ export const useAuth = () => {
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem('token'));
   const [loading, setLoading] = useState(true);
 
-  // Load user profile on mount if token exists
+  // Restore session from httpOnly cookie on mount
   useEffect(() => {
-    const loadUser = async () => {
-      if (token) {
-        try {
-          const profile = await api.getProfile(token);
-          setUser(profile);
-        } catch (error) {
-          console.error('Failed to load user:', error);
-          localStorage.removeItem('token');
-          setToken(null);
+    // Clean up any legacy JWT stored in localStorage from prior versions
+    try {
+      localStorage.removeItem('token');
+    } catch (_) {
+      // ignore storage errors
+    }
+
+    const restoreSession = async () => {
+      try {
+        const res = await api.me();
+        if (res?.authenticated && res?.user) {
+          setCsrfToken(res.csrfToken);
+          setUser(res.user);
+        } else {
+          setCsrfToken(null);
+          setUser(null);
         }
+      } catch (error) {
+        setCsrfToken(null);
+        setUser(null);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     };
-    loadUser();
-  }, [token]);
+    restoreSession();
+  }, []);
 
   const login = async (email, password) => {
     try {
       const response = await api.login(email, password);
-      setToken(response.token);
-      setUser(response.user);
-      localStorage.setItem('token', response.token);
+      setCsrfToken(response.csrfToken);
+      // Fetch full user profile/preferences/categories after session cookie is set
+      try {
+        const me = await api.me();
+        setUser(me?.user || response.user);
+      } catch (_) {
+        setUser(response.user);
+      }
       return { success: true, user: response.user };
     } catch (error) {
       console.error('Login failed:', error);
@@ -48,9 +63,13 @@ export const AuthProvider = ({ children }) => {
   const register = async (name, email, password) => {
     try {
       const response = await api.register(name, email, password);
-      setToken(response.token);
-      setUser(response.user);
-      localStorage.setItem('token', response.token);
+      setCsrfToken(response.csrfToken);
+      try {
+        const me = await api.me();
+        setUser(me?.user || response.user);
+      } catch (_) {
+        setUser(response.user);
+      }
       return { success: true, user: response.user };
     } catch (error) {
       console.error('Registration failed:', error);
@@ -58,15 +77,20 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
-    setUser(null);
-    setToken(null);
-    localStorage.removeItem('token');
+  const logout = async () => {
+    try {
+      await api.logout();
+    } catch (error) {
+      console.warn('Logout request failed:', error);
+    } finally {
+      setCsrfToken(null);
+      setUser(null);
+    }
   };
 
   const updateProfile = async (data) => {
     try {
-      const updated = await api.updateProfile(data, token);
+      const updated = await api.updateProfile(data);
       setUser(updated);
       return { success: true };
     } catch (error) {
@@ -76,7 +100,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout, updateProfile, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, updateProfile, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );
