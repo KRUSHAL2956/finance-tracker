@@ -1,88 +1,188 @@
 # Finance Tracker
 
-**Krushal Hirpara**
+A personal finance web application for tracking income, expenses, savings goals, and spending trends with an AI financial assistant.
 
-A personal finance management application built with React 18, Express, and MongoDB. Users can track income and expenses, manage savings goals, view period-filtered analytics, import/export data, and query an AI financial assistant powered by Groq.
+[![CI](https://github.com/KRUSHAL2956/finance-tracker/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/KRUSHAL2956/finance-tracker/actions/workflows/ci.yml)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white)
 
-## Key Features
+- **Repository:** https://github.com/KRUSHAL2956/finance-tracker
+- **Live App:** https://krushal-finance-tracker.vercel.app/
 
-- **Transaction Management:** Create, edit, and delete income and expense transactions with strict amount/date validation and integer minor-unit arithmetic.
-- **Dashboard & Analytics:** Period-filtered summaries (`This Week`, `This Month`, `Last Month`, `This Year`, `All Time`) with custom SVG charts, timezone-safe calendar filtering, and data-driven insights.
-- **Savings Goals:** Create savings goals and track progress.
-- **Data Portability:** Export transactions to CSV, Excel-compatible HTML (`.xls`), or JSON; import JSON backups and RFC-4180 CSV files with duplicate detection and formula-injection sanitization.
-- **AI Financial Assistant:** Financial Q&A and insights via Groq API (`llama-3.1-8b-instant`).
-- **Authentication & Security:** `httpOnly` cookie-based server-side sessions (`Session` model with SHA-256 hashed tokens and MongoDB TTL expiry), per-session CSRF token validation (`X-CSRF-Token`), `bcryptjs` password hashing, per-route rate limiting (`rateLimit.js`), security headers (`securityHeaders.js`), structured JSON logging (`logger.js`), and explicit CORS origin allowlisting.
+## Overview
 
-## Technology Stack
+Finance Tracker was built to replace scattered spreadsheets and notes with a single place to manage everyday money. It is designed for students and individuals who want a clear view of where their money goes each month, how much they are saving, and how close they are to their goals.
 
-- **Frontend:** React `^18.2.0`, React Router DOM `^6.8.0`, Create React App (`react-scripts` `^5.0.1`), custom CSS (`src/styles/`), custom inline SVG charts.
-- **Backend:** Node.js, Express `^4.18.2`, Mongoose `^8.0.0`, `bcryptjs` `^2.4.3`, `cookie-parser` `^1.4.7`, `cors` `^2.8.5`, `dotenv` `^16.3.1`.
-- **Database:** MongoDB (via `MONGODB_URI` and optional `DB_NAME`).
-- **External Services:** Groq Chat Completions API (`GROQ_API_KEY`).
+The app keeps calculations consistent across the dashboard, reports, and exports by avoiding floating-point drift, and uses server-side cookie sessions so user data stays isolated per account.
 
-## Project Structure
+## Features
 
+**Authentication and Account Management**
+- Register, log in, log out, and stay signed in across page refreshes using `HttpOnly` cookie sessions with CSRF protection.
+- View and revoke active sessions, change your password, clear account data, or delete your account.
+
+**Dashboard and Financial Overview**
+- View all-time net balance alongside current-month income, expenses, net savings, and savings rate.
+- Add transactions quickly from the dashboard and inspect recent activity.
+
+**Income and Expense Tracking**
+- Create, edit, and delete income and expense entries with amount and date validation.
+- Search by description, filter by type, category, or date range, and browse paginated lists.
+- Customize income and expense categories in Settings.
+
+**Financial Goals**
+- Create savings goals with target amounts, deadlines, and categories.
+- Update goal contributions, track progress percentages, and delete goals.
+
+**Analytics and Reports**
+- Review weekly, monthly, yearly, and all-time breakdowns using responsive SVG pie and bar charts.
+- Compare monthly income vs. expenses and view cash-flow forecasts when at least two months of history exist.
+
+**AI Financial Assistant**
+- Ask questions about your finances or generate period insights powered by Groq (`llama-3.1-8b-instant`).
+- Responses are grounded in your own stored transactions rather than client-supplied summaries.
+
+**Import and Export**
+- Export transactions to CSV, Excel (`.xls`), or JSON.
+- Import CSV and JSON files with header checks and duplicate detection.
+
+**Responsive Interface and Themes**
+- Switch between light and dark themes synced to your user preferences.
+- Works across desktop and mobile screens with keyboard-accessible dialogs and toast notifications.
+
+## Screenshots
+
+No screenshots are included in the repository yet. Screenshots of the dashboard, transactions view, reports, and dark mode can be added here later.
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, React Router 6, Create React App |
+| Backend | Node.js, Express 4, `cookie-parser`, `cors` |
+| Database | MongoDB, Mongoose 8 |
+| Authentication | `HttpOnly` server-side sessions, CSRF tokens, `bcryptjs` |
+| AI Integration | Groq Chat Completions API (`llama-3.1-8b-instant`) |
+| Testing | Node.js `node --test`, Jest & React Testing Library |
+| Deployment | Vercel (Frontend), Render (Backend), MongoDB Atlas (Database) |
+
+## Project Architecture
+
+```mermaid
+flowchart LR
+    User["User Browser"] -->|"HTTPS"| Frontend["React Frontend (Vercel)"]
+    Frontend -->|"/api/* Rewrite Proxy"| Backend["Express Backend (Render)"]
+    Backend -->|"Mongoose"| DB[("MongoDB Atlas")]
+    Backend -->|"Chat & Insights"| AI["Groq API"]
 ```
-finance-tracker/
-├── backend/
-│   ├── middleware/          # auth.js, errorHandler.js, rateLimit.js, requestLogger.js, securityHeaders.js
-│   ├── models/              # User.js, Transaction.js, Session.js
-│   ├── routes/              # auth.js, transactions.js, goals.js, ai.js
-│   ├── tests/               # Node.js integration & unit tests (Phases A–G3)
-│   ├── utils/               # logger.js (structured JSON logging & redaction)
-│   └── server.js            # Express app, CORS, health check, graceful shutdown
-└── frontend/
-    └── src/
-        ├── components/      # Charts, AnalyticsCharts, DashboardCharts, Header, Sidebar, MobileNav, RouteErrorBoundary, Toast, SkeletonLoader, settings/*
-        ├── context/         # AuthContext, TransactionContext, GoalsContext, SettingsContext, ToastContext
-        ├── hooks/           # useContainerSize
-        ├── pages/           # Dashboard, Transactions, Reports, Goals, AIAssistant, Settings, Login, PrivacyPolicy
-        ├── services/        # api.js (centralized fetch client with credentials & CSRF)
-        └── utils/           # dateFilters.js, financeCalculations.js, exportUtils.js
-```
+
+In production, Vercel rewrites `/api/:path*` to the Render backend so session cookies are handled on the same origin.
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js 20+ and npm
+- MongoDB (local instance or MongoDB Atlas connection string)
+- Git
+
+### Installation and Setup
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/KRUSHAL2956/finance-tracker.git
+   cd finance-tracker
+   ```
+
+2. Install dependencies for both backend and frontend:
+
+   ```bash
+   cd backend && npm install
+   cd ../frontend && npm install
+   cd ..
+   ```
+
+3. Configure environment variables:
+
+   ```bash
+   cp backend/.env.example backend/.env
+   cp frontend/.env.example frontend/.env
+   ```
+
+   Update `backend/.env` with your `MONGODB_URI` (and `GROQ_API_KEY` if you want to use the AI assistant locally).
+
+4. Start the backend server (ensure local MongoDB is running if not using Atlas):
+
+   ```bash
+   cd backend
+   npm run dev
+   ```
+
+5. Start the frontend development server in a separate terminal:
+
+   ```bash
+   cd frontend
+   npm start
+   ```
+
+   The app will open at `http://localhost:3000` and proxy API requests to `http://localhost:5000`.
 
 ## Environment Variables
 
-### Backend (`backend/.env`)
-- `PORT` — API server port (default `5000`)
-- `MONGODB_URI` — MongoDB connection string
-- `DB_NAME` — Optional database name override
-- `FRONTEND_URL` — Allowed frontend origin for CORS (in addition to localhost and production Vercel URL)
-- `GROQ_API_KEY` — Groq API key for `/api/ai/*`
-- `GROQ_TIMEOUT_MS` — Upstream Groq request timeout in ms (default `10000`)
-- `AUTH_RATE_LIMIT_MAX` — Max auth requests per 15-minute window per IP (default `25`)
-- `AI_RATE_LIMIT_MAX` — Max AI requests per 15-minute window per user/IP (default `30`)
-- `LOG_LEVEL` — `error`, `warn`, `info` (default), `debug`, or `silent`
-- `NODE_ENV` — `development` or `production` (controls `Secure` and `SameSite=None` cookie flags, HSTS, and sanitized 500 errors)
+Configure backend variables in [`backend/.env`](backend/.env.example) and frontend variables in [`frontend/.env`](frontend/.env.example). Never commit `.env` files or real credentials.
 
-### Frontend (`frontend/.env`)
-- `REACT_APP_API_URL` — Backend API base URL (e.g. `http://localhost:5000/api`)
+| Variable | Side | Purpose | Required |
+|---|---|---|---|
+| `MONGODB_URI` | Backend | MongoDB connection string | Yes |
+| `DB_NAME` | Backend | Optional database name override | No |
+| `PORT` | Backend | Server port (defaults to `5000`) | No |
+| `NODE_ENV` | Backend | `development` or `production` | In production |
+| `FRONTEND_URL` | Backend | Allowed frontend origin for CORS | In production |
+| `GROQ_API_KEY` | Backend | API key for the Groq AI assistant | For AI features |
+| `GROQ_TIMEOUT_MS` | Backend | AI request timeout in ms (default `10000`) | No |
+| `AUTH_RATE_LIMIT_MAX` | Backend | Auth requests per 15-min window (default `25`) | No |
+| `AI_RATE_LIMIT_MAX` | Backend | AI requests per 15-min window (default `30`) | No |
+| `LOG_LEVEL` | Backend | Logger level (`error`, `warn`, `info`, `debug`, `silent`) | No |
+| `REACT_APP_API_URL` | Frontend | Build-time API base URL (`http://localhost:5000/api` locally, `/api` on Vercel) | Recommended |
 
-## Local Development
+## API Overview
+
+All endpoints are mounted under `/api`:
+
+- **Health (`/api/health`):** Reports server uptime and MongoDB connection status.
+- **Authentication (`/api/auth`):** Registration, login, logout, session restoration (`/me`), active session management, profile, preferences, categories, password changes, data clearing, and account deletion.
+- **Transactions (`/api/transactions`):** Paginated transaction listing with search and filters, server-side summary totals (`/summary`), and CRUD operations.
+- **Goals (`/api/goals`):** Create, list, update, and delete savings goals.
+- **AI (`/api/ai`):** Financial chat (`/chat`) and period insights (`/insights`) backed by Groq.
+
+## Testing
+
+Run backend tests sequentially (so test suites sharing `TEST_MONGODB_URI` do not interfere with each other):
 
 ```bash
-# Install dependencies
-cd frontend && npm run install-all
-
-# Run backend & frontend concurrently (from frontend/)
-npm run dev
+for f in backend/tests/*.test.*; do
+  node --test "$f"
+done
 ```
 
-## Testing & Build
+Run frontend tests and verify the production build:
 
 ```bash
-# Run backend + utility unit/integration tests (requires local mongod on port 27099 or TEST_MONGODB_URI)
-node --test backend/tests/*.js backend/tests/*.mjs
-
-# Run frontend Jest tests
-cd frontend && npm test -- --watchAll=false
-
-# Frontend production build
-cd frontend && npm run build
+cd frontend
+npm test -- --watchAll=false
+npm run build
 ```
+
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs backend syntax checks, backend test suites, frontend Jest tests, and the frontend production build on pushes and pull requests to `master`.
 
 ## Deployment
 
-- **Frontend:** Vercel (`cd frontend && npm run build`)
-- **Backend:** Render or Node host (`cd backend && npm start`, with `NODE_ENV=production` and `FRONTEND_URL` configured)
-- **Database:** MongoDB Atlas
+- **Frontend (Vercel):** Set the root directory to `frontend`, build command to `npm run build`, output directory to `build`, and `REACT_APP_API_URL=/api`. API traffic is proxied to Render via [`frontend/vercel.json`](frontend/vercel.json).
+- **Backend (Render):** Set the root directory to `backend`, build command to `npm install`, start command to `npm start`, health check path to `/api/health`, and configure `NODE_ENV=production`, `MONGODB_URI`, `FRONTEND_URL`, and `GROQ_API_KEY`.
+- **Database (MongoDB Atlas):** Provision a cluster, create a database user with read/write access, allow Render's outbound connections in Network Access, and set the connection URI in `MONGODB_URI`.
+
+## Author
+
+**Krushal Hirpara** — [GitHub](https://github.com/KRUSHAL2956)

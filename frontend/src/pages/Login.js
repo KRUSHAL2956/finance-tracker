@@ -110,7 +110,7 @@ function Login({ onLogin }) {
                 <path d="M4 10v7h3v-7H4zm6 0v7h3v-7h-3zM2 22h20v-2H2v2zm14-12v7h3v-7h-3zM11.5 1L2 6v2h20V6l-9.5-5z"/>
               </svg>
             </div>
-            <h1 className="logo-text">FinanceTracker</h1>
+            <h1 className="logo-text">Finance Tracker</h1>
           </div>
           <p className="login-subtitle">
             {isSignUp ? 'Create your account to get started' : 'Sign in to your account'}

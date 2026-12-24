@@ -43,7 +43,7 @@ function Header({ theme, onToggleTheme }) {
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
             <path d="M4 10v7h3v-7H4zm6 0v7h3v-7h-3zM2 22h20v-2H2v2zm14-12v7h3v-7h-3zM11.5 1L2 6v2h20V6l-9.5-5z"/>
           </svg>
-          FinanceTracker
+          Finance Tracker
         </Link>
       </div>
       <div className="header-right">
