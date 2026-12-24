@@ -37,17 +37,20 @@ jobs:
             if [ -f "$f" ]; then node -c "$f"; fi
           done
       - name: Run Phase A-I backend tests
-        run: >
-          node --test
-          backend/tests/phaseA.security.test.js
-          backend/tests/phaseB.validation.test.js
-          backend/tests/phaseB.calculations.test.mjs
-          backend/tests/phaseB.remediation.test.mjs
-          backend/tests/phaseC.core.test.js
-          backend/tests/phaseC.importExport.test.mjs
-          backend/tests/phaseE.performance.test.js
-          backend/tests/phaseG3.operational.test.js
-          backend/tests/phaseIB.remediation.test.js
+        run: |
+          set -e
+          for f in \
+            backend/tests/phaseA.security.test.js \
+            backend/tests/phaseB.validation.test.js \
+            backend/tests/phaseB.calculations.test.mjs \
+            backend/tests/phaseB.remediation.test.mjs \
+            backend/tests/phaseC.core.test.js \
+            backend/tests/phaseC.importExport.test.mjs \
+            backend/tests/phaseE.performance.test.js \
+            backend/tests/phaseG3.operational.test.js \
+            backend/tests/phaseIB.remediation.test.js; do
+            node --test "$f"
+          done
       - name: Run Phase G2 security tests
         env:
           AUTH_RATE_LIMIT_MAX: 12
