@@ -46,17 +46,27 @@ export const AuthProvider = ({ children }) => {
     try {
       const response = await api.login(email, password);
       setCsrfToken(response.csrfToken);
-      // Fetch full user profile/preferences/categories after session cookie is set
-      try {
-        const me = await api.me();
-        setUser(me?.user || response.user);
-      } catch (_) {
-        setUser(response.user);
+      // Verify session cookie was accepted by browser before marking authenticated
+      const me = await api.me();
+      if (!me?.authenticated || !me?.user) {
+        setCsrfToken(null);
+        setUser(null);
+        return { success: false, error: 'Session could not be established. Please allow cookies and try again.' };
       }
-      return { success: true, user: response.user };
+      setUser(me.user);
+      return { success: true, user: me.user };
     } catch (error) {
-      console.error('Login failed:', error);
-      return { success: false, error: error.message };
+      setCsrfToken(null);
+      setUser(null);
+      if (error?.status !== 401) {
+        console.error('Login failed:', error);
+      }
+      return {
+        success: false,
+        error: error?.status === 401 && error?.message?.includes('Missing session cookie')
+          ? 'Session cookie was not accepted by the browser. Please check cookie settings and try again.'
+          : error.message
+      };
     }
   };
 
@@ -64,16 +74,26 @@ export const AuthProvider = ({ children }) => {
     try {
       const response = await api.register(name, email, password);
       setCsrfToken(response.csrfToken);
-      try {
-        const me = await api.me();
-        setUser(me?.user || response.user);
-      } catch (_) {
-        setUser(response.user);
+      const me = await api.me();
+      if (!me?.authenticated || !me?.user) {
+        setCsrfToken(null);
+        setUser(null);
+        return { success: false, error: 'Session could not be established. Please allow cookies and try again.' };
       }
-      return { success: true, user: response.user };
+      setUser(me.user);
+      return { success: true, user: me.user };
     } catch (error) {
-      console.error('Registration failed:', error);
-      return { success: false, error: error.message };
+      setCsrfToken(null);
+      setUser(null);
+      if (error?.status !== 401) {
+        console.error('Registration failed:', error);
+      }
+      return {
+        success: false,
+        error: error?.status === 401 && error?.message?.includes('Missing session cookie')
+          ? 'Account created, but session cookie was not accepted by the browser. Please check cookie settings and sign in.'
+          : error.message
+      };
     }
   };
 

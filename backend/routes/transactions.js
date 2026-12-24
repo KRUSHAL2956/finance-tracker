@@ -31,6 +31,54 @@ function parseTransactionDate(rawDate) {
   return { value: d };
 }
 
+function getTimeZoneOffsetMs(date, timeZone) {
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  });
+  const parts = {};
+  for (const p of dtf.formatToParts(date)) {
+    if (p.type !== 'literal') parts[p.type] = p.value;
+  }
+  const hour = parts.hour === '24' ? '00' : parts.hour;
+  const asUtc = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(hour),
+    Number(parts.minute),
+    Number(parts.second)
+  );
+  return asUtc - Math.floor(date.getTime() / 1000) * 1000;
+}
+
+function parseDateBoundary(rawDate, isEnd, timeZone) {
+  if (!rawDate || typeof rawDate !== 'string') return null;
+  const trimmed = rawDate.trim();
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(trimmed);
+  if (!isDateOnly) {
+    const d = new Date(trimmed);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const utcBoundary = new Date(`${trimmed}${isEnd ? 'T23:59:59.999Z' : 'T00:00:00.000Z'}`);
+  if (!timeZone || typeof timeZone !== 'string') {
+    return utcBoundary;
+  }
+  try {
+    const offsetMs = getTimeZoneOffsetMs(utcBoundary, timeZone.trim());
+    return new Date(utcBoundary.getTime() - offsetMs);
+  } catch {
+    return utcBoundary;
+  }
+}
+
 function buildTransactionFilter(userId, query = {}) {
   const filter = { userId };
   if (query.type === 'income' || query.type === 'expense') {
@@ -42,15 +90,12 @@ function buildTransactionFilter(userId, query = {}) {
   if (query.startDate || query.endDate) {
     const dateCond = {};
     if (query.startDate) {
-      const s = new Date(query.startDate);
-      if (!Number.isNaN(s.getTime())) dateCond.$gte = s;
+      const s = parseDateBoundary(query.startDate, false, query.timeZone);
+      if (s) dateCond.$gte = s;
     }
     if (query.endDate) {
-      const isDateOnly = typeof query.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(query.endDate.trim());
-      const e = isDateOnly
-        ? new Date(`${query.endDate.trim()}T23:59:59.999Z`)
-        : new Date(query.endDate);
-      if (!Number.isNaN(e.getTime())) dateCond.$lte = e;
+      const e = parseDateBoundary(query.endDate, true, query.timeZone);
+      if (e) dateCond.$lte = e;
     }
     if (Object.keys(dateCond).length > 0) filter.date = dateCond;
   }

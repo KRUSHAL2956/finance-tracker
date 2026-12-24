@@ -45,7 +45,7 @@ function AIAssistant() {
     setIsTyping(true);
 
     try {
-      const res = await api.aiChat(textToSend, stats, transactions);
+      const res = await api.aiChat(textToSend);
 
       const aiResponse = {
         id: messages.length + 2,
@@ -77,7 +77,7 @@ function AIAssistant() {
   const generateAIInsights = useCallback(async () => {
     setIsLoadingInsights(true);
     try {
-      const res = await api.aiInsights(stats, transactions);
+      const res = await api.aiInsights();
 
       if (res.insights) {
         const insightArray = typeof res.insights === 'string'
@@ -100,7 +100,7 @@ function AIAssistant() {
     } finally {
       setIsLoadingInsights(false);
     }
-  }, [transactions, stats]);
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated) {

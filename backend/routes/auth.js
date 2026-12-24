@@ -6,6 +6,7 @@ const Session = require('../models/Session');
 const Transaction = require('../models/Transaction');
 const auth = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rateLimit');
+const logger = require('../utils/logger');
 const router = express.Router();
 
 const authRateLimiter = createRateLimiter({
@@ -37,12 +38,14 @@ async function createServerSession(userId, req) {
   return { rawSessionId, csrfToken, expiresAt };
 }
 
-function getCookieOptions(expiresAt) {
-  const isProd = process.env.NODE_ENV === 'production';
+function getCookieOptions(expiresAt, req) {
+  const isHttps = process.env.NODE_ENV === 'production'
+    || Boolean(req?.secure)
+    || req?.headers?.['x-forwarded-proto'] === 'https';
   const opts = {
     httpOnly: true,
-    secure: isProd,
-    sameSite: isProd ? 'none' : 'lax',
+    secure: isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
     path: '/'
   };
   if (expiresAt) opts.expires = expiresAt;
@@ -52,8 +55,19 @@ function getCookieOptions(expiresAt) {
 /**
  * Set session cookie helper
  */
-function setSessionCookie(res, rawSessionId, expiresAt) {
-  res.cookie('session_id', rawSessionId, getCookieOptions(expiresAt));
+function setSessionCookie(res, rawSessionId, expiresAt, req) {
+  res.cookie('session_id', rawSessionId, getCookieOptions(expiresAt, req));
+}
+
+async function generateUniqueUsername(basePrefix) {
+  const sanitized = (basePrefix || 'user').replace(/[^a-zA-Z0-9._-]/g, '') || 'user';
+  let candidate = sanitized;
+  for (let i = 0; i < 5; i += 1) {
+    const exists = await User.exists({ username: candidate });
+    if (!exists) return candidate;
+    candidate = `${sanitized}_${crypto.randomBytes(3).toString('hex')}`;
+  }
+  return `${sanitized}_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
 }
 
 // Register
@@ -70,21 +84,51 @@ router.post('/register', authRateLimiter, async (req, res) => {
     if (password.length < 6) {
       return res.status(400).json({ message: 'Password must be at least 6 characters' });
     }
-    const username = normalizedEmail.split('@')[0];
-    const existing = await User.findOne({ $or: [{ email: normalizedEmail }, { username }] });
+    if (mongoose.connection.readyState !== 1) {
+      logger.error('auth_register_db_unavailable', { requestId: req.requestId, readyState: mongoose.connection.readyState });
+      return res.status(503).json({ message: 'Database unavailable. Please try again later.' });
+    }
+
+    const existing = await User.findOne({ email: normalizedEmail });
     if (existing) return res.status(400).json({ message: 'User already exists' });
 
-    const user = new User({ name: name.trim(), email: normalizedEmail, username, password });
-    await user.save();
+    const basePrefix = normalizedEmail.split('@')[0];
+    let username = await generateUniqueUsername(basePrefix);
+    let user = new User({ name: name.trim(), email: normalizedEmail, username, password });
+
+    try {
+      await user.save();
+    } catch (saveErr) {
+      if (saveErr && saveErr.code === 11000) {
+        const isEmailDup = Boolean(saveErr.keyPattern?.email) || /\bemail\b/i.test(saveErr.message || '');
+        if (isEmailDup) {
+          return res.status(400).json({ message: 'User already exists' });
+        }
+        // Concurrent username collision: regenerate suffix and retry once
+        username = await generateUniqueUsername(`${basePrefix}_${crypto.randomBytes(2).toString('hex')}`);
+        user = new User({ name: name.trim(), email: normalizedEmail, username, password });
+        try {
+          await user.save();
+        } catch (retryErr) {
+          if (retryErr && retryErr.code === 11000 && (retryErr.keyPattern?.email || /\bemail\b/i.test(retryErr.message || ''))) {
+            return res.status(400).json({ message: 'User already exists' });
+          }
+          throw retryErr;
+        }
+      } else {
+        throw saveErr;
+      }
+    }
 
     const { rawSessionId, csrfToken, expiresAt } = await createServerSession(user._id, req);
-    setSessionCookie(res, rawSessionId, expiresAt);
+    setSessionCookie(res, rawSessionId, expiresAt, req);
 
     res.status(201).json({
       csrfToken,
       user: { id: user._id, name: user.name, email: user.email, username: user.username, createdAt: user.createdAt }
     });
   } catch (e) {
+    logger.error('auth_register_error', { requestId: req.requestId, errorName: e.name, errorMessage: e.message });
     res.status(500).json({ message: 'Server error during registration' });
   }
 });
@@ -96,6 +140,10 @@ router.post('/login', authRateLimiter, async (req, res) => {
     if (!email || typeof email !== 'string' || !password || typeof password !== 'string') {
       return res.status(400).json({ message: 'Email and password are required' });
     }
+    if (mongoose.connection.readyState !== 1) {
+      logger.error('auth_login_db_unavailable', { requestId: req.requestId, readyState: mongoose.connection.readyState });
+      return res.status(503).json({ message: 'Database unavailable. Please try again later.' });
+    }
     const identifier = email.trim();
     const isEmail = identifier.includes('@');
     const user = isEmail
@@ -106,13 +154,14 @@ router.post('/login', authRateLimiter, async (req, res) => {
     }
 
     const { rawSessionId, csrfToken, expiresAt } = await createServerSession(user._id, req);
-    setSessionCookie(res, rawSessionId, expiresAt);
+    setSessionCookie(res, rawSessionId, expiresAt, req);
 
     res.json({
       csrfToken,
       user: { id: user._id, name: user.name, email: user.email, username: user.username, createdAt: user.createdAt }
     });
   } catch (e) {
+    logger.error('auth_login_error', { requestId: req.requestId, errorName: e.name, errorMessage: e.message });
     res.status(500).json({ message: 'Server error during login' });
   }
 });
@@ -139,7 +188,7 @@ router.post('/logout', auth, async (req, res) => {
     if (req.sessionId) {
       await Session.findByIdAndUpdate(req.sessionId, { revokedAt: new Date() });
     }
-    res.clearCookie('session_id', getCookieOptions());
+    res.clearCookie('session_id', getCookieOptions(null, req));
     res.json({ message: 'Logged out successfully' });
   } catch (e) {
     res.status(500).json({ message: 'Error during logout' });
@@ -340,14 +389,17 @@ router.delete('/clear-data', auth, async (req, res) => {
 // Delete account
 router.delete('/delete-account', auth, async (req, res) => {
   try {
-    const { password } = req.body;
+    const { password } = req.body || {};
+    if (!password || typeof password !== 'string') {
+      return res.status(400).json({ message: 'Password is required' });
+    }
     const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ message: 'User not found' });
     if (!(await user.comparePassword(password))) return res.status(401).json({ message: 'Password is incorrect' });
     await Transaction.deleteMany({ userId: req.userId });
     await Session.deleteMany({ userId: req.userId });
     await User.findByIdAndDelete(req.userId);
-    res.clearCookie('session_id', getCookieOptions());
+    res.clearCookie('session_id', getCookieOptions(null, req));
     res.json({ message: 'Account deleted successfully' });
   } catch (e) {
     res.status(500).json({ message: e.message });
