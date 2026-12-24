@@ -90,14 +90,18 @@ export const TransactionProvider = ({ children }) => {
     else setLoading(true);
     setError(null);
 
+    const effectiveFilters = (filters.startDate || filters.endDate) && !filters.timeZone && user?.timezone
+      ? { ...filters, timeZone: user.timezone }
+      : filters;
+
     if (page === 1 && !append) {
-      activeFilterRef.current = filters;
+      activeFilterRef.current = effectiveFilters;
     }
 
     try {
       const [pageData, summaryData] = await Promise.all([
-        api.getTransactions({ page, limit, ...filters }),
-        page === 1 && !append ? api.getTransactionSummary(filters) : Promise.resolve(null)
+        api.getTransactions({ page, limit, ...effectiveFilters }),
+        page === 1 && !append ? api.getTransactionSummary(effectiveFilters) : Promise.resolve(null)
       ]);
 
       // Ignore stale out-of-order responses from superseded filter requests
@@ -135,7 +139,7 @@ export const TransactionProvider = ({ children }) => {
         setLoadingMore(false);
       }
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, user?.timezone]);
 
   // On-demand cached full dataset for analytics, charts, and exports (never truncated by pagination)
   const ensureAllTransactions = useCallback(async (force = false) => {

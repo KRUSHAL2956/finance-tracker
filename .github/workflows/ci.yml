@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
-    branches: [main]
+    branches: [master]
 
 jobs:
   backend-test:
@@ -36,7 +36,7 @@ jobs:
           for f in server.js middleware/*.js models/*.js routes/*.js utils/*.js; do
             if [ -f "$f" ]; then node -c "$f"; fi
           done
-      - name: Run Phase A-E backend tests
+      - name: Run Phase A-I backend tests
         run: >
           node --test
           backend/tests/phaseA.security.test.js
@@ -46,6 +46,8 @@ jobs:
           backend/tests/phaseC.core.test.js
           backend/tests/phaseC.importExport.test.mjs
           backend/tests/phaseE.performance.test.js
+          backend/tests/phaseG3.operational.test.js
+          backend/tests/phaseIB.remediation.test.js
       - name: Run Phase G2 security tests
         env:
           AUTH_RATE_LIMIT_MAX: 12
@@ -53,8 +55,6 @@ jobs:
           GROQ_TIMEOUT_MS: 150
           GROQ_API_KEY: ci-dummy-groq-key
         run: node --test backend/tests/phaseG2.security.test.js
-      - name: Run Phase G3 operational tests
-        run: node --test backend/tests/phaseG3.operational.test.js
 
   frontend-test-and-build:
     name: Frontend Tests & Production Build

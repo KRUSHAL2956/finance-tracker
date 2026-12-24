@@ -6,6 +6,7 @@
 function createRateLimiter({
   windowMs = 15 * 60 * 1000,
   max = 20,
+  maxEntries = 10000,
   message = 'Too many requests, please try again later.',
   keyGenerator = (req) => req.ip || 'unknown'
 } = {}) {
@@ -30,6 +31,15 @@ function createRateLimiter({
     let entry = hits.get(key);
 
     if (!entry || now >= entry.resetAt) {
+      if (!entry && hits.size >= maxEntries) {
+        for (const [k, v] of hits.entries()) {
+          if (now >= v.resetAt) hits.delete(k);
+        }
+        if (hits.size >= maxEntries) {
+          const oldestKey = hits.keys().next().value;
+          if (oldestKey !== undefined) hits.delete(oldestKey);
+        }
+      }
       entry = { count: 0, resetAt: now + windowMs };
       hits.set(key, entry);
     }

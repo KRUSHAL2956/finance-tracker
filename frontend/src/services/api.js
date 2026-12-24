@@ -8,7 +8,7 @@ export function setCsrfToken(token) {
   csrfToken = token || null;
 }
 
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, silentStatuses = [] } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (STATE_CHANGING_METHODS.has(method.toUpperCase()) && csrfToken) {
     headers['X-CSRF-Token'] = csrfToken;
@@ -26,12 +26,17 @@ async function request(path, { method = 'GET', body } = {}) {
     const data = contentType.includes('application/json') ? await res.json() : await res.text();
 
     if (!res.ok) {
-      throw new Error(data.message || data || res.statusText);
+      const err = new Error(data.message || data || res.statusText);
+      err.status = res.status;
+      err.silent = silentStatuses.includes(res.status);
+      throw err;
     }
 
     return data;
   } catch (error) {
-    console.error('API Error:', error);
+    if (!error?.silent) {
+      console.error('API Error:', error);
+    }
     throw error;
   }
 }
@@ -40,7 +45,7 @@ export const api = {
   // Auth
   login: (email, password) => request('/auth/login', { method: 'POST', body: { email, password } }),
   register: (name, email, password) => request('/auth/register', { method: 'POST', body: { name, email, password } }),
-  me: () => request('/auth/me'),
+  me: () => request('/auth/me', { silentStatuses: [401] }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   getSessions: () => request('/auth/sessions'),
   revokeSession: (id) => request(`/auth/sessions/${id}`, { method: 'DELETE' }),
@@ -70,15 +75,15 @@ export const api = {
   deleteGoal: (id) => request(`/goals/${id}`, { method: 'DELETE' }),
 
   // AI Assistant
-  aiChat: (message, userStats, transactions) =>
+  aiChat: (message) =>
     request('/ai/chat', {
       method: 'POST',
-      body: { message, userStats, transactions },
+      body: { message },
     }),
-  aiInsights: (userStats, transactions) =>
+  aiInsights: (period = 'month') =>
     request('/ai/insights', {
       method: 'POST',
-      body: { userStats, transactions },
+      body: { period },
     }),
 
   // Generic methods

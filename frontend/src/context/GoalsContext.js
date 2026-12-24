@@ -68,14 +68,24 @@ export const GoalsProvider = ({ children }) => {
 
 	const incrementProgress = async (id, amount) => {
 		const goal = goals.find(g => g.id === id);
-		if (!goal) return;
-		const newAmount = Math.min(goal.target, (goal.currentAmount || 0) + amount);
-		const progress = Math.round((newAmount / goal.target) * 100);
-		try {
-			await updateGoal(id, { currentAmount: newAmount, progress });
-		} catch (e) {
-			console.error('Failed to update progress:', e);
+		if (!goal) {
+			throw new Error('Goal not found');
 		}
+		const target = Number(goal.target);
+		const delta = Number(amount);
+		if (!Number.isFinite(target) || target <= 0) {
+			throw new Error('Goal target must be greater than 0');
+		}
+		if (!Number.isFinite(delta) || delta === 0) {
+			throw new Error('Progress amount must be a valid non-zero number');
+		}
+		const currentMinor = Math.round((Number(goal.currentAmount) || 0) * 100);
+		const deltaMinor = Math.round(delta * 100);
+		const targetMinor = Math.round(target * 100);
+		const newMinor = Math.min(targetMinor, Math.max(0, currentMinor + deltaMinor));
+		const newAmount = newMinor / 100;
+		const progress = Math.round((newMinor / targetMinor) * 100);
+		return await updateGoal(id, { currentAmount: newAmount, progress });
 	};
 
 	const activeGoals = goals.filter(g => (g.progress || 0) < 100);
